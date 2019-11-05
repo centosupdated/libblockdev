@@ -120,7 +120,7 @@
 
 Name:        libblockdev
 Version:     2.19
-Release:     9%{?dist}
+Release:     11%{?dist}
 Summary:     A library for low-level manipulation with block devices
 License:     LGPLv2+
 URL:         https://github.com/storaged-project/libblockdev
@@ -128,6 +128,8 @@ Source0:     https://github.com/storaged-project/libblockdev/releases/download/%
 Patch0:      0001-swap-error-codes.patch
 Patch1:      0002-major-minor-macros.patch
 Patch2:      0003-gating-tests-changes.patch
+Patch3:      0004-memory-leaks.patch
+Patch4:      0005-swap-status-on-dm.patch
 
 BuildRequires: glib2-devel
 %if %{with_gi}
@@ -659,6 +661,8 @@ A meta-package that pulls all the libblockdev plugins as dependencies.
 %patch0 -p1
 %patch1 -p1
 %patch2 -p1
+%patch3 -p1
+%patch4 -p1
 
 %build
 autoreconf -ivf
@@ -958,6 +962,14 @@ find %{buildroot} -type f -name "*.la" | xargs %{__rm}
 %files plugins-all
 
 %changelog
+* Mon Jun 06 2019 Vojtech Trefny <vtrefny@redhat.com> - 2.19-10
+- Fix checking swap status on lvm/md (vtrefny)
+  Resolves: rhbz#1649815
+
+* Thu May 30 2019 Tomas Bzatek <tbzatek@redhat.com> - 2.19-10
+- Memory leak fixes (tbzatek)
+  Resolves: rhbz#1714276
+
 * Mon May 06 2019 Vojtech Trefny <vtrefny@redhat.com> - 2.19-9
 - Remove device-mapper-multipath dependency from fs and part plugins (vtrefny)
   Resolves: rhbz#1700297
