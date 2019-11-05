@@ -120,13 +120,14 @@
 
 Name:        libblockdev
 Version:     2.19
-Release:     7%{?dist}
+Release:     9%{?dist}
 Summary:     A library for low-level manipulation with block devices
 License:     LGPLv2+
 URL:         https://github.com/storaged-project/libblockdev
 Source0:     https://github.com/storaged-project/libblockdev/releases/download/%{version}-%{release}/%{name}-%{version}.tar.gz
 Patch0:      0001-swap-error-codes.patch
 Patch1:      0002-major-minor-macros.patch
+Patch2:      0003-gating-tests-changes.patch
 
 BuildRequires: glib2-devel
 %if %{with_gi}
@@ -312,7 +313,6 @@ BuildRequires: libblkid-devel
 BuildRequires: libmount-devel
 Summary:     The FS plugin for the libblockdev library
 Requires: %{name}-utils%{?_isa} = %{version}-%{release}
-Requires: device-mapper-multipath
 
 %description fs
 The libblockdev library plugin (and in the same time a standalone library)
@@ -502,7 +502,6 @@ with the libblockdev-nvdimm plugin/library.
 BuildRequires: parted-devel
 Summary:     The partitioning plugin for the libblockdev library
 Requires: %{name}-utils%{?_isa} = %{version}-%{release}
-Requires: device-mapper-multipath
 Requires: gdisk
 Requires: util-linux
 
@@ -659,6 +658,7 @@ A meta-package that pulls all the libblockdev plugins as dependencies.
 %setup -q -n %{name}-%{version}
 %patch0 -p1
 %patch1 -p1
+%patch2 -p1
 
 %build
 autoreconf -ivf
@@ -958,6 +958,14 @@ find %{buildroot} -type f -name "*.la" | xargs %{__rm}
 %files plugins-all
 
 %changelog
+* Mon May 06 2019 Vojtech Trefny <vtrefny@redhat.com> - 2.19-9
+- Remove device-mapper-multipath dependency from fs and part plugins (vtrefny)
+  Resolves: rhbz#1700297
+
+* Mon Apr 08 2019 Vojtech Trefny <vtrefny@redhat.com> - 2.19-8
+- Allow running tests against installed version of libblockdev (vtrefny)
+  Related: rhbz#1679668
+
 * Mon Jan 07 2019 Vojtech Trefny <vtrefny@redhat.com> - 2.19-7
 - Use major/minor macros from sys/sysmacros.h instead of linux/kdev_t.h (vtrefny)
   Resolves: rhbz#1644825
