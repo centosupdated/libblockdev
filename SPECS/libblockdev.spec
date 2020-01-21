@@ -120,7 +120,7 @@
 
 Name:        libblockdev
 Version:     2.19
-Release:     11%{?dist}
+Release:     12%{?dist}
 Summary:     A library for low-level manipulation with block devices
 License:     LGPLv2+
 URL:         https://github.com/storaged-project/libblockdev
@@ -130,6 +130,8 @@ Patch1:      0002-major-minor-macros.patch
 Patch2:      0003-gating-tests-changes.patch
 Patch3:      0004-memory-leaks.patch
 Patch4:      0005-swap-status-on-dm.patch
+Patch5:      0006-use-cryptsetup-to-check-LUKS2-label.patch
+Patch6:      0007-fix-expected-cache-pool-name-with-newest-LVM.patch
 
 BuildRequires: glib2-devel
 %if %{with_gi}
@@ -663,6 +665,8 @@ A meta-package that pulls all the libblockdev plugins as dependencies.
 %patch2 -p1
 %patch3 -p1
 %patch4 -p1
+%patch5 -p1
+%patch6 -p1
 
 %build
 autoreconf -ivf
@@ -962,7 +966,13 @@ find %{buildroot} -type f -name "*.la" | xargs %{__rm}
 %files plugins-all
 
 %changelog
-* Mon Jun 06 2019 Vojtech Trefny <vtrefny@redhat.com> - 2.19-10
+* Mon Dec 02 2019 Vojtech Trefny <vtrefny@redhat.com> - 2.19-12
+- Use cryptsetup to check LUKS2 label
+  Resolves: rhbz#1778689
+- Fix expected cache pool name with newest LVM
+  Related: rhbz#1778689
+
+* Mon Jun 06 2019 Vojtech Trefny <vtrefny@redhat.com> - 2.19-11
 - Fix checking swap status on lvm/md (vtrefny)
   Resolves: rhbz#1649815
 
