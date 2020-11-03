@@ -19,6 +19,7 @@
 %define with_gi 1
 %define with_escrow 1
 %define with_dmraid 0
+%define with_tools 1
 
 # python2 is not available on RHEL > 7 and not needed on Fedora > 29
 %if 0%{?rhel} > 7 || 0%{?fedora} > 29 || %{with_python2} == 0
@@ -44,22 +45,23 @@
 %define lvm_dbus_copts --without-lvm-dbus
 %endif
 
-# vdo is not available on Fedora
-%if (0%{?fedora}) || %{with_vdo} == 0
-%define with_vdo 0
-%define vdo_copts --without-vdo
-%endif
-
-# vdo is available only on x86_64, aarch64, s390x and ppc64le
+# vdo is not available on non-x86_64 on older RHEL
+%if (0%{?rhel} && 0%{?rhel} <= 7)
 %ifnarch x86_64 aarch64 s390x ppc64le
 %define with_vdo 0
 %define vdo_copts --without-vdo
+%endif
 %endif
 
 # btrfs is not available on RHEL > 7
 %if 0%{?rhel} > 7 || %{with_btrfs} == 0
 %define with_btrfs 0
 %define btrfs_copts --without-btrfs
+%endif
+
+# dmraid is not available on RHEL > 7
+%if 0%{?rhel} > 7
+%define with_dmraid 0
 %endif
 
 %if %{with_btrfs} != 1
@@ -112,26 +114,22 @@
 %if %{with_vdo} != 1
 %define vdo_copts --without-vdo
 %endif
+%if %{with_tools} != 1
+%define tools_copts --without-tools
+%endif
 %if %{with_gi} != 1
 %define gi_copts --disable-introspection
 %endif
 
-%define configure_opts %{?python2_copts} %{?python3_copts} %{?bcache_copts} %{?lvm_dbus_copts} %{?btrfs_copts} %{?crypto_copts} %{?dm_copts} %{?loop_copts} %{?lvm_copts} %{?lvm_dbus_copts} %{?mdraid_copts} %{?mpath_copts} %{?swap_copts} %{?kbd_copts} %{?part_copts} %{?fs_copts} %{?nvdimm_copts} %{?vdo_copts} %{?gi_copts}
+%define configure_opts %{?python2_copts} %{?python3_copts} %{?bcache_copts} %{?lvm_dbus_copts} %{?btrfs_copts} %{?crypto_copts} %{?dm_copts} %{?loop_copts} %{?lvm_copts} %{?lvm_dbus_copts} %{?mdraid_copts} %{?mpath_copts} %{?swap_copts} %{?kbd_copts} %{?part_copts} %{?fs_copts} %{?nvdimm_copts} %{?vdo_copts} %{?tools_copts} %{?gi_copts}
 
 Name:        libblockdev
-Version:     2.19
-Release:     12%{?dist}
+Version:     2.24
+Release:     1%{?dist}
 Summary:     A library for low-level manipulation with block devices
 License:     LGPLv2+
 URL:         https://github.com/storaged-project/libblockdev
 Source0:     https://github.com/storaged-project/libblockdev/releases/download/%{version}-%{release}/%{name}-%{version}.tar.gz
-Patch0:      0001-swap-error-codes.patch
-Patch1:      0002-major-minor-macros.patch
-Patch2:      0003-gating-tests-changes.patch
-Patch3:      0004-memory-leaks.patch
-Patch4:      0005-swap-status-on-dm.patch
-Patch5:      0006-use-cryptsetup-to-check-LUKS2-label.patch
-Patch6:      0007-fix-expected-cache-pool-name-with-newest-LVM.patch
 
 BuildRequires: glib2-devel
 %if %{with_gi}
@@ -139,6 +137,9 @@ BuildRequires: gobject-introspection-devel
 %endif
 %if %{with_python2}
 BuildRequires: python2-devel
+%else
+# Obsolete the python2 subpackage to avoid errors on upgrade
+Obsoletes:     python2-blockdev < %{version}-%{release}
 %endif
 %if %{with_python3}
 BuildRequires: python3-devel
@@ -147,6 +148,7 @@ BuildRequires: python3-devel
 BuildRequires: gtk-doc
 %endif
 BuildRequires: glib2-doc
+BuildRequires: autoconf-archive
 
 Requires: %{name}-utils%{?_isa} = %{version}-%{release}
 
@@ -554,8 +556,17 @@ BuildRequires: libbytesize-devel
 BuildRequires: libyaml-devel
 Summary:     The vdo plugin for the libblockdev library
 Requires: %{name}-utils%{?_isa} = %{version}-%{release}
+
+# weak dependencies doesn't work on older RHEL
+%if (0%{?rhel} && 0%{?rhel} <= 7)
 Requires: vdo
 Requires: kmod-kvdo
+%else
+# we want to build the plugin everywhere but the dependencies might not be
+# available so just use weak dependency
+Recommends: vdo
+Recommends: kmod-kvdo
+%endif
 
 %description vdo
 The libblockdev library plugin (and in the same time a standalone library)
@@ -572,6 +583,20 @@ This package contains header files and pkg-config files needed for development
 with the libblockdev-vdo plugin/library.
 %endif
 
+%if %{with_tools}
+%package tools
+Summary:    Various nice tools based on libblockdev
+Requires:   %{name}
+Requires:   %{name}-lvm
+BuildRequires: libbytesize-devel
+%if %{with_lvm_dbus} == 1
+Recommends: %{name}-lvm-dbus
+%endif
+
+%description tools
+Various nice storage-related tools based on libblockdev.
+
+%endif
 
 %ifarch s390 s390x
 %package s390
@@ -660,13 +685,6 @@ A meta-package that pulls all the libblockdev plugins as dependencies.
 
 %prep
 %setup -q -n %{name}-%{version}
-%patch0 -p1
-%patch1 -p1
-%patch2 -p1
-%patch3 -p1
-%patch4 -p1
-%patch5 -p1
-%patch6 -p1
 
 %build
 autoreconf -ivf
@@ -952,6 +970,10 @@ find %{buildroot} -type f -name "*.la" | xargs %{__rm}
 %{_includedir}/blockdev/vdo.h
 %endif
 
+%if %{with_tools}
+%files tools
+%{_bindir}/lvm-cache-stats
+%endif
 
 %ifarch s390 s390x
 %files s390
@@ -966,13 +988,17 @@ find %{buildroot} -type f -name "*.la" | xargs %{__rm}
 %files plugins-all
 
 %changelog
+* Fri May 22 2020 Vojtech Trefny <vtrefny@redhat.com> - 2.24-1
+- Rebased to the latest upstream release 2.24
+  Resolves: rhbz#1824153
+
 * Mon Dec 02 2019 Vojtech Trefny <vtrefny@redhat.com> - 2.19-12
 - Use cryptsetup to check LUKS2 label
   Resolves: rhbz#1778689
 - Fix expected cache pool name with newest LVM
   Related: rhbz#1778689
 
-* Mon Jun 06 2019 Vojtech Trefny <vtrefny@redhat.com> - 2.19-11
+* Thu Jun 06 2019 Vojtech Trefny <vtrefny@redhat.com> - 2.19-11
 - Fix checking swap status on lvm/md (vtrefny)
   Resolves: rhbz#1649815
 
