@@ -125,7 +125,7 @@
 
 Name:        libblockdev
 Version:     2.25
-Release:     1%{?dist}
+Release:     2%{?dist}
 Summary:     A library for low-level manipulation with block devices
 License:     LGPLv2+
 URL:         https://github.com/storaged-project/libblockdev
@@ -988,6 +988,9 @@ find %{buildroot} -type f -name "*.la" | xargs %{__rm}
 %files plugins-all
 
 %changelog
+* Tue Jan 26 2021 Fedora Release Engineering <releng@fedoraproject.org> - 2.25-2
+- Rebuilt for https://fedoraproject.org/wiki/Fedora_34_Mass_Rebuild
+
 * Mon Jan 11 2021 Vojtech Trefny <vtrefny@redhat.com> - 2.25-1
 - loop: Retry LOOP_SET_STATUS64 on EAGAIN (vtrefny)
 - Fix max size limit for LVM thinpool metadata (vtrefny)
