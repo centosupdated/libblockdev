@@ -125,11 +125,12 @@
 
 Name:        libblockdev
 Version:     2.24
-Release:     1%{?dist}
+Release:     2%{?dist}
 Summary:     A library for low-level manipulation with block devices
 License:     LGPLv2+
 URL:         https://github.com/storaged-project/libblockdev
 Source0:     https://github.com/storaged-project/libblockdev/releases/download/%{version}-%{release}/%{name}-%{version}.tar.gz
+Patch0:      0001-exec-Fix-setting-locale-for-util-calls.patch
 
 BuildRequires: glib2-devel
 %if %{with_gi}
@@ -685,6 +686,7 @@ A meta-package that pulls all the libblockdev plugins as dependencies.
 
 %prep
 %setup -q -n %{name}-%{version}
+%patch0 -p1
 
 %build
 autoreconf -ivf
@@ -988,6 +990,10 @@ find %{buildroot} -type f -name "*.la" | xargs %{__rm}
 %files plugins-all
 
 %changelog
+* Mon Nov 09 2020 Vojtech Trefny <vtrefny@redhat.com> - 2.24-2
+- exec: Fix setting locale for util calls
+  Resolves: rhbz#1895286
+
 * Fri May 22 2020 Vojtech Trefny <vtrefny@redhat.com> - 2.24-1
 - Rebased to the latest upstream release 2.24
   Resolves: rhbz#1824153
