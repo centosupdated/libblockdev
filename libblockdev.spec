@@ -125,13 +125,15 @@
 
 Name:        libblockdev
 Version:     2.25
-Release:     3%{?dist}
+Release:     4%{?dist}
 Summary:     A library for low-level manipulation with block devices
 License:     LGPLv2+
 URL:         https://github.com/storaged-project/libblockdev
 Source0:     https://github.com/storaged-project/libblockdev/releases/download/%{version}-%{release}/%{name}-%{version}.tar.gz
 Patch0:      libblockdev-gcc11.patch
 Patch1:      0001-Fix-comparing-DM-RAID-member-devices-UUID.patch
+Patch2:      0002-Fix-default-key-size-for-non-XTS-ciphers.patch
+Patch3:      0003-Memory-leaks-fixes-backport.patch
 
 BuildRequires: make
 BuildRequires: glib2-devel
@@ -685,6 +687,8 @@ A meta-package that pulls all the libblockdev plugins as dependencies.
 %setup -q -n %{name}-%{version}
 %patch0 -p1
 %patch1 -p1
+%patch2 -p1
+%patch3 -p1
 
 %build
 autoreconf -ivf
@@ -988,6 +992,12 @@ find %{buildroot} -type f -name "*.la" | xargs %{__rm}
 %files plugins-all
 
 %changelog
+* Thu May 13 2021 Vojtech Trefny <vtrefny@redhat.com> - 2.25-4
+- Memory leaks fixes backport
+  Resolves: rhbz#1938757
+- Fix default key size for non XTS ciphers
+  Resolves: rhbz#1954005
+
 * Fri Apr 16 2021 Mohan Boddu <mboddu@redhat.com> - 2.25-3
 - Rebuilt for RHEL 9 BETA on Apr 15th 2021. Related: rhbz#1947937
 
