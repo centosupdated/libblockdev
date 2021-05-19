@@ -125,7 +125,7 @@
 
 Name:        libblockdev
 Version:     2.25
-Release:     4%{?dist}
+Release:     5%{?dist}
 Summary:     A library for low-level manipulation with block devices
 License:     LGPLv2+
 URL:         https://github.com/storaged-project/libblockdev
@@ -134,6 +134,7 @@ Patch0:      libblockdev-gcc11.patch
 Patch1:      0001-Fix-comparing-DM-RAID-member-devices-UUID.patch
 Patch2:      0002-Fix-default-key-size-for-non-XTS-ciphers.patch
 Patch3:      0003-Memory-leaks-fixes-backport.patch
+Patch4:      0004-Adapt-to-dosfstools-4.2-changes.patch
 
 BuildRequires: make
 BuildRequires: glib2-devel
@@ -689,6 +690,7 @@ A meta-package that pulls all the libblockdev plugins as dependencies.
 %patch1 -p1
 %patch2 -p1
 %patch3 -p1
+%patch4 -p1
 
 %build
 autoreconf -ivf
@@ -992,6 +994,10 @@ find %{buildroot} -type f -name "*.la" | xargs %{__rm}
 %files plugins-all
 
 %changelog
+* Tue May 18 2021 Vojtech Trefny <vtrefny@redhat.com> - 2.25-5
+- Adapt to dosfstools 4.2 changes
+  Resolves: rhbz#1960624
+
 * Thu May 13 2021 Vojtech Trefny <vtrefny@redhat.com> - 2.25-4
 - Memory leaks fixes backport
   Resolves: rhbz#1938757
