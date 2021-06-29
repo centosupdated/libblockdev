@@ -125,7 +125,7 @@
 
 Name:        libblockdev
 Version:     2.25
-Release:     5%{?dist}
+Release:     6%{?dist}
 Summary:     A library for low-level manipulation with block devices
 License:     LGPLv2+
 URL:         https://github.com/storaged-project/libblockdev
@@ -135,6 +135,8 @@ Patch1:      0001-Fix-comparing-DM-RAID-member-devices-UUID.patch
 Patch2:      0002-Fix-default-key-size-for-non-XTS-ciphers.patch
 Patch3:      0003-Memory-leaks-fixes-backport.patch
 Patch4:      0004-Adapt-to-dosfstools-4.2-changes.patch
+Patch5:      0005-Add-workarounds-for-some-LVM-test-issues.patch
+Patch6:      0006-Misc-test-fixes-backport.patch
 
 BuildRequires: make
 BuildRequires: glib2-devel
@@ -691,6 +693,8 @@ A meta-package that pulls all the libblockdev plugins as dependencies.
 %patch2 -p1
 %patch3 -p1
 %patch4 -p1
+%patch5 -p1
+%patch6 -p1
 
 %build
 autoreconf -ivf
@@ -994,6 +998,12 @@ find %{buildroot} -type f -name "*.la" | xargs %{__rm}
 %files plugins-all
 
 %changelog
+* Tue Jun 29 2021 Vojtech Trefny <vtrefny@redhat.com> - 2.25-6
+- Add workarounds for some LVM test issues
+  Resolves: rhbz#1976174
+- Adapt tests to xfsprogs 5.12 changes
+  Resolves: rhbz#1976176
+
 * Tue May 18 2021 Vojtech Trefny <vtrefny@redhat.com> - 2.25-5
 - Adapt to dosfstools 4.2 changes
   Resolves: rhbz#1960624
