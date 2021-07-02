@@ -125,7 +125,7 @@
 
 Name:        libblockdev
 Version:     2.24
-Release:     6%{?dist}
+Release:     7%{?dist}
 Summary:     A library for low-level manipulation with block devices
 License:     LGPLv2+
 URL:         https://github.com/storaged-project/libblockdev
@@ -134,6 +134,7 @@ Patch0:      0001-exec-Fix-setting-locale-for-util-calls.patch
 Patch1:      0002-exec-polling-fixes.patch
 Patch2:      0003-LVM-thin-metadata-calculation-fix.patch
 Patch3:      0004-Fix-default-key-size-for-non-XTS-ciphers.patch
+Patch4:      0005-Add-workarounds-for-some-LVM-test-issues.patch
 
 BuildRequires: glib2-devel
 %if %{with_gi}
@@ -693,6 +694,7 @@ A meta-package that pulls all the libblockdev plugins as dependencies.
 %patch1 -p1
 %patch2 -p1
 %patch3 -p1
+%patch4 -p1
 
 %build
 autoreconf -ivf
@@ -996,6 +998,10 @@ find %{buildroot} -type f -name "*.la" | xargs %{__rm}
 %files plugins-all
 
 %changelog
+* Wed Jun 30 2021 Vojtech Trefny <vtrefny@redhat.com> - 2.24-7
+- Add workarounds for some LVM test issues
+  Resolves: rhbz#1974352
+
 * Fri May 14 2021 Vojtech Trefny <vtrefny@redhat.com> - 2.24-6
 - Fix default key size for non XTS ciphers
   Resolves: rhbz#1931847
