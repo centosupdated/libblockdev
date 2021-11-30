@@ -125,7 +125,7 @@
 
 Name:        libblockdev
 Version:     2.25
-Release:     8%{?dist}
+Release:     9%{?dist}
 Summary:     A library for low-level manipulation with block devices
 License:     LGPLv2+
 URL:         https://github.com/storaged-project/libblockdev
@@ -1000,6 +1000,10 @@ find %{buildroot} -type f -name "*.la" | xargs %{__rm}
 %files plugins-all
 
 %changelog
+* Tue Nov 30 2021 Vojtech Trefny <vtrefny@redhat.com> - 2.25-9
+- Fix patch for 'Add support LVM devices file management'
+  Resolves: rhbz#1983705
+
 * Tue Nov 30 2021 Vojtech Trefny <vtrefny@redhat.com> - 2.25-8
 - Add support LVM devices file management
   Resolves: rhbz#1983705
