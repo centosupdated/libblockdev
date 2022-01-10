@@ -125,7 +125,7 @@
 
 Name:        libblockdev
 Version:     2.25
-Release:     10%{?dist}
+Release:     11%{?dist}
 Summary:     A library for low-level manipulation with block devices
 License:     LGPLv2+
 URL:         https://github.com/storaged-project/libblockdev
@@ -141,6 +141,7 @@ Patch7:      0007-lvm-devices-file-support.patch
 Patch8:      0008-lvm-Fix-reading-statistics-for-VDO-pools-with-VDO-8.patch
 Patch9:      0009-vdo_stats-Default-to-100-savings-for-invalid-savings.patch
 Patch10:     0010-Add-support-for-creating-and-activating-integrity-de.patch
+Patch11:     0011-tests-Wait-for-raid-and-mirrored-LVs-to-be-synced-be.patch
 
 BuildRequires: make
 BuildRequires: glib2-devel
@@ -409,7 +410,7 @@ providing the LVM-related functionality.
 %package lvm-devel
 Summary:     Development files for the libblockdev-lvm plugin/library
 Requires: %{name}-lvm%{?_isa} = %{version}-%{release}
-Requires: %{name}-utils-devel%{?_isa}
+Requires: %{name}-utils-devel%{?_isa} = %{version}-%{release}
 Requires: glib2-devel
 
 %description lvm-devel
@@ -433,7 +434,7 @@ providing the LVM-related functionality utilizing the LVM DBus API.
 %package lvm-dbus-devel
 Summary:     Development files for the libblockdev-lvm-dbus plugin/library
 Requires: %{name}-lvm-dbus%{?_isa} = %{version}-%{release}
-Requires: %{name}-utils-devel%{?_isa} >= 1.4
+Requires: %{name}-utils-devel%{?_isa} = %{version}-%{release}
 Requires: glib2-devel
 
 %description lvm-dbus-devel
@@ -703,6 +704,7 @@ A meta-package that pulls all the libblockdev plugins as dependencies.
 %patch8 -p1
 %patch9 -p1
 %patch10 -p1
+%patch11 -p1
 
 %build
 autoreconf -ivf
@@ -1006,6 +1008,12 @@ find %{buildroot} -type f -name "*.la" | xargs %{__rm}
 %files plugins-all
 
 %changelog
+* Mon Jan 10 2022 Vojtech Trefny <vtrefny@redhat.com> - 2.25-11
+- tests: Wait for raid and mirrored LVs to be synced before removing
+  Resolves: rhbz#2030647
+- spec: Require the same version of utils for lvm-devel and lvm-dbus-devel
+  Resolves: rhbz#2028113
+
 * Wed Dec 08 2021 Vojtech Trefny <vtrefny@redhat.com> - 2.25-10
 - Fix reading statistics for VDO pools with VDO 8
   Resolves: rhbz#1994220
