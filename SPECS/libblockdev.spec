@@ -56,7 +56,6 @@
 # btrfs is not available on RHEL > 7
 %if 0%{?rhel} > 7 || %{with_btrfs} == 0
 %define with_btrfs 0
-%define btrfs_copts --without-btrfs
 %endif
 
 # ... but CentOS Hyperscale SIG restores btrfs support
