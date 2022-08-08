@@ -125,7 +125,7 @@
 
 Name:        libblockdev
 Version:     2.25
-Release:     12%{?dist}
+Release:     13%{?dist}
 Summary:     A library for low-level manipulation with block devices
 License:     LGPLv2+
 URL:         https://github.com/storaged-project/libblockdev
@@ -143,6 +143,7 @@ Patch9:      0009-vdo_stats-Default-to-100-savings-for-invalid-savings.patch
 Patch10:     0010-Add-support-for-creating-and-activating-integrity-de.patch
 Patch11:     0011-tests-Wait-for-raid-and-mirrored-LVs-to-be-synced-be.patch
 Patch12:     0012-tests-Lower-expected-free-space-on-newly-created-Ext-filesystems.patch
+Patch13:     0013-ddf-mdadm-uuid-parse-fix.patch
 
 BuildRequires: make
 BuildRequires: glib2-devel
@@ -707,6 +708,7 @@ A meta-package that pulls all the libblockdev plugins as dependencies.
 %patch10 -p1
 %patch11 -p1
 %patch12 -p1
+%patch13 -p1
 
 %build
 autoreconf -ivf
@@ -1010,6 +1012,10 @@ find %{buildroot} -type f -name "*.la" | xargs %{__rm}
 %files plugins-all
 
 %changelog
+* Mon Aug 08 2022 Vojtech Trefny <vtrefny@redhat.com> - 2.25-13
+- Fix getting UUID for DDF containers
+  Resolves: rhbz#2109026
+
 * Wed May 11 2022 Vojtech Trefny <vtrefny@redhat.com> - 2.25-12
 - tests: Lower expected free space on newly created Ext filesystems
   Resolves: rhbz#2065943
