@@ -125,7 +125,7 @@
 
 Name:        libblockdev
 Version:     2.24
-Release:     8%{?dist}
+Release:     11%{?dist}
 Summary:     A library for low-level manipulation with block devices
 License:     LGPLv2+
 URL:         https://github.com/storaged-project/libblockdev
@@ -136,6 +136,9 @@ Patch2:      0003-LVM-thin-metadata-calculation-fix.patch
 Patch3:      0004-Fix-default-key-size-for-non-XTS-ciphers.patch
 Patch4:      0005-Add-workarounds-for-some-LVM-test-issues.patch
 Patch5:      0006-Fix-vdo-stats-calculation.patch
+Patch6:      0007-ddf-mdadm-uuid-parse-fix.patch
+Patch7:      0008-mdraid-Fix-copy-paste-error-when-checking-return-val.patch
+Patch8:      0009-mdraid-Fix-use-after-free.patch
 
 BuildRequires: glib2-devel
 %if %{with_gi}
@@ -697,6 +700,9 @@ A meta-package that pulls all the libblockdev plugins as dependencies.
 %patch3 -p1
 %patch4 -p1
 %patch5 -p1
+%patch6 -p1
+%patch7 -p1
+%patch8 -p1
 
 %build
 autoreconf -ivf
@@ -1000,6 +1006,18 @@ find %{buildroot} -type f -name "*.la" | xargs %{__rm}
 %files plugins-all
 
 %changelog
+* Mon Aug 08 2022 Vojtech Trefny <vtrefny@redhat.com> - 2.24-11
+- mdraid: Fix use after free
+  Related: rhbz#2078815
+
+* Mon Aug 08 2022 Vojtech Trefny <vtrefny@redhat.com> - 2.24-10
+- mdraid: Fix copy-paste error when checking return value
+  Related: rhbz#2078815
+
+* Fri Aug 05 2022 Vojtech Trefny <vtrefny@redhat.com> - 2.24-9
+- Fix getting UUID for DDF containers
+  Resolves: rhbz#2078815
+
 * Tue Dec 07 2021 Vojtech Trefny <vtrefny@redhat.com> - 2.24-8
 - Fix vdo stats calculation
   Resolves: rhbz#2023883
