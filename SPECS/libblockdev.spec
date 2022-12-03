@@ -125,11 +125,12 @@
 
 Name:        libblockdev
 Version:     2.28
-Release:     1%{?dist}
+Release:     2%{?dist}
 Summary:     A library for low-level manipulation with block devices
 License:     LGPLv2+
 URL:         https://github.com/storaged-project/libblockdev
 Source0:     https://github.com/storaged-project/libblockdev/releases/download/%{version}-%{release}/%{name}-%{version}.tar.gz
+Patch0:      0001-crypto-Fix-GError-overwrite-from-libvolume_key.patch
 
 BuildRequires: make
 BuildRequires: glib2-devel
@@ -683,6 +684,7 @@ A meta-package that pulls all the libblockdev plugins as dependencies.
 
 %prep
 %setup -q -n %{name}-%{version}
+%patch0 -p1
 
 %build
 autoreconf -ivf
@@ -986,6 +988,10 @@ find %{buildroot} -type f -name "*.la" | xargs %{__rm}
 %files plugins-all
 
 %changelog
+* Wed Nov 30 2022 Vojtech Trefny <vtrefny@redhat.com> - 2.28-2
+- Fix double free in write_escrow_data_file
+  Resolves: rhbz#2142660
+
 * Wed Sep 14 2022 Vojtech Trefny <vtrefny@redhat.com> - 2.28-1
 - Rebase to the latest upstream release 2.28
   Resolves: rhbz#2123347
