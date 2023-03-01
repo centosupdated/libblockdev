@@ -129,7 +129,7 @@
 
 Name:        libblockdev
 Version:     2.24
-Release:     8%{?dist}
+Release:     8%{?dist}.1
 Summary:     A library for low-level manipulation with block devices
 License:     LGPLv2+
 URL:         https://github.com/storaged-project/libblockdev
@@ -1002,6 +1002,9 @@ find %{buildroot} -type f -name "*.la" | xargs %{__rm}
 %files plugins-all
 
 %changelog
+* Wed Mar 01 2023 Michel Alexandre Salim <salimma@centosproject.org> - 2.24-8.1
+- Rebuild to fix vendor tag
+
 * Sat Jul 17 2021 Neal Gompa <ngompa@centosproject.org> - 2.24-8
 - Enable Btrfs for CentOS Hyperscale SIG
 
