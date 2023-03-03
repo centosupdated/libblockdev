@@ -20,6 +20,7 @@
 %define with_escrow 1
 %define with_dmraid 1
 %define with_tools 1
+%define with_nvme 1
 
 # python2 is not available on RHEL > 7 and not needed on Fedora > 29
 %if 0%{?rhel} > 7 || 0%{?fedora} > 29 || %{with_python2} == 0
@@ -124,27 +125,25 @@
 %if %{with_gi} != 1
 %define gi_copts --disable-introspection
 %endif
+%if %{with_nvme} != 1
+%define nvme_copts --without-nvme
+%endif
 
-%define configure_opts %{?python2_copts} %{?python3_copts} %{?bcache_copts} %{?lvm_dbus_copts} %{?btrfs_copts} %{?crypto_copts} %{?dm_copts} %{?loop_copts} %{?lvm_copts} %{?lvm_dbus_copts} %{?mdraid_copts} %{?mpath_copts} %{?swap_copts} %{?kbd_copts} %{?part_copts} %{?fs_copts} %{?nvdimm_copts} %{?vdo_copts} %{?tools_copts} %{?gi_copts}
+%define configure_opts %{?python2_copts} %{?python3_copts} %{?bcache_copts} %{?lvm_dbus_copts} %{?btrfs_copts} %{?crypto_copts} %{?dm_copts} %{?loop_copts} %{?lvm_copts} %{?lvm_dbus_copts} %{?mdraid_copts} %{?mpath_copts} %{?swap_copts} %{?kbd_copts} %{?part_copts} %{?fs_copts} %{?nvdimm_copts} %{?nvme_copts} %{?vdo_copts} %{?tools_copts} %{?gi_copts}
 
 Name:        libblockdev
-Version:     2.25
-Release:     10.1%{?dist}
+Version:     2.28
+Release:     4.1%{?dist}
 Summary:     A library for low-level manipulation with block devices
 License:     LGPLv2+
 URL:         https://github.com/storaged-project/libblockdev
 Source0:     https://github.com/storaged-project/libblockdev/releases/download/%{version}-%{release}/%{name}-%{version}.tar.gz
 Patch0:      libblockdev-gcc11.patch
-Patch1:      0001-Fix-comparing-DM-RAID-member-devices-UUID.patch
-Patch2:      0002-Fix-default-key-size-for-non-XTS-ciphers.patch
-Patch3:      0003-Memory-leaks-fixes-backport.patch
-Patch4:      0004-Adapt-to-dosfstools-4.2-changes.patch
-Patch5:      0005-Add-workarounds-for-some-LVM-test-issues.patch
-Patch6:      0006-Misc-test-fixes-backport.patch
-Patch7:      0007-lvm-devices-file-support.patch
-Patch8:      0008-lvm-Fix-reading-statistics-for-VDO-pools-with-VDO-8.patch
-Patch9:      0009-vdo_stats-Default-to-100-savings-for-invalid-savings.patch
-Patch10:     0010-Add-support-for-creating-and-activating-integrity-de.patch
+Patch1:      0001-lvm-devices-file-support.patch
+Patch2:      0002-Add-support-for-creating-and-activating-integrity-de.patch
+Patch3:      0003-NVMe-plugin-backport.patch
+Patch4:      0004-Fix-double-free-in-write_escrow_data_file.patch
+Patch5:      0005-nvme-Fix-namespace-identifiers.patch
 
 BuildRequires: make
 BuildRequires: glib2-devel
@@ -165,6 +164,8 @@ BuildRequires: gtk-doc
 %endif
 BuildRequires: glib2-doc
 BuildRequires: autoconf-archive
+
+Requires: %{name}-utils%{?_isa} = %{version}-%{release}
 
 # Needed for the escrow tests in tests/crypto_test.py, but not used to build
 # BuildRequires: volume_key
@@ -187,6 +188,7 @@ no information about VGs when creating an LV).
 Summary:     Development files for libblockdev
 Requires: %{name}%{?_isa} = %{version}-%{release}
 Requires: glib2-devel
+Requires: %{name}-utils-devel%{?_isa} = %{version}-%{release}
 
 %description devel
 This package contains header files and pkg-config files needed for development
@@ -243,7 +245,7 @@ with the libblockdev-utils library.
 %package btrfs
 BuildRequires: libbytesize-devel
 Summary:     The BTRFS plugin for the libblockdev library
-Requires: %{name}-utils%{?_isa} >= 0.11
+Requires: %{name}-utils%{?_isa} = %{version}-%{release}
 Requires: btrfs-progs
 
 %description btrfs
@@ -254,7 +256,7 @@ providing the BTRFS-related functionality.
 Summary:     Development files for the libblockdev-btrfs plugin/library
 Requires: %{name}-btrfs%{?_isa} = %{version}-%{release}
 Requires: glib2-devel
-Requires: %{name}-utils-devel%{?_isa}
+Requires: %{name}-utils-devel%{?_isa} = %{version}-%{release}
 
 %description btrfs-devel
 This package contains header files and pkg-config files needed for development
@@ -264,6 +266,7 @@ with the libblockdev-btrfs plugin/library.
 
 %if %{with_crypto}
 %package crypto
+Requires: %{name}-utils%{?_isa} = %{version}-%{release}
 BuildRequires: cryptsetup-devel
 BuildRequires: libblkid-devel
 
@@ -281,6 +284,7 @@ providing the functionality related to encrypted devices (LUKS).
 %package crypto-devel
 Summary:     Development files for the libblockdev-crypto plugin/library
 Requires: %{name}-crypto%{?_isa} = %{version}-%{release}
+Requires: %{name}-utils-devel%{?_isa} = %{version}-%{release}
 Requires: glib2-devel
 
 %description crypto-devel
@@ -297,7 +301,7 @@ BuildRequires: dmraid-devel
 %endif
 BuildRequires: systemd-devel
 Summary:     The Device Mapper plugin for the libblockdev library
-Requires: %{name}-utils%{?_isa} >= 0.11
+Requires: %{name}-utils%{?_isa} = %{version}-%{release}
 Requires: device-mapper
 %if %{with_dmraid}
 Requires: dmraid
@@ -316,7 +320,7 @@ Requires: systemd-devel
 %if %{with_dmraid}
 Requires: dmraid-devel
 %endif
-Requires: %{name}-utils-devel%{?_isa}
+Requires: %{name}-utils-devel%{?_isa} = %{version}-%{release}
 
 %description dm-devel
 This package contains header files and pkg-config files needed for development
@@ -330,7 +334,7 @@ BuildRequires: parted-devel
 BuildRequires: libblkid-devel
 BuildRequires: libmount-devel
 Summary:     The FS plugin for the libblockdev library
-Requires: %{name}-utils%{?_isa} >= 0.11
+Requires: %{name}-utils%{?_isa} = %{version}-%{release}
 
 %description fs
 The libblockdev library plugin (and in the same time a standalone library)
@@ -339,7 +343,7 @@ providing the functionality related to operations with file systems.
 %package fs-devel
 Summary:     Development files for the libblockdev-fs plugin/library
 Requires: %{name}-fs%{?_isa} = %{version}-%{release}
-Requires: %{name}-utils-devel%{?_isa}
+Requires: %{name}-utils-devel%{?_isa} = %{version}-%{release}
 Requires: glib2-devel
 Requires: xfsprogs
 Requires: dosfstools
@@ -354,7 +358,7 @@ with the libblockdev-fs plugin/library.
 %package kbd
 BuildRequires: libbytesize-devel
 Summary:     The KBD plugin for the libblockdev library
-Requires: %{name}-utils%{?_isa} >= 0.11
+Requires: %{name}-utils%{?_isa} = %{version}-%{release}
 %if %{with_bcache}
 Requires: bcache-tools >= 1.0.8
 %endif
@@ -367,7 +371,7 @@ Bcache).
 %package kbd-devel
 Summary:     Development files for the libblockdev-kbd plugin/library
 Requires: %{name}-kbd%{?_isa} = %{version}-%{release}
-Requires: %{name}-utils-devel%{?_isa}
+Requires: %{name}-utils-devel%{?_isa} = %{version}-%{release}
 Requires: glib2-devel
 
 %description kbd-devel
@@ -379,7 +383,7 @@ with the libblockdev-kbd plugin/library.
 %if %{with_loop}
 %package loop
 Summary:     The loop plugin for the libblockdev library
-Requires: %{name}-utils%{?_isa} >= 0.11
+Requires: %{name}-utils%{?_isa} = %{version}-%{release}
 
 %description loop
 The libblockdev library plugin (and in the same time a standalone library)
@@ -388,7 +392,7 @@ providing the functionality related to loop devices.
 %package loop-devel
 Summary:     Development files for the libblockdev-loop plugin/library
 Requires: %{name}-loop%{?_isa} = %{version}-%{release}
-Requires: %{name}-utils-devel%{?_isa}
+Requires: %{name}-utils-devel%{?_isa} = %{version}-%{release}
 Requires: glib2-devel
 
 %description loop-devel
@@ -401,10 +405,8 @@ with the libblockdev-loop plugin/library.
 %package lvm
 BuildRequires: device-mapper-devel
 Summary:     The LVM plugin for the libblockdev library
-Requires: %{name}-utils%{?_isa} >= 0.11
+Requires: %{name}-utils%{?_isa} = %{version}-%{release}
 Requires: lvm2
-# for thin_metadata_size
-Requires: device-mapper-persistent-data
 
 %description lvm
 The libblockdev library plugin (and in the same time a standalone library)
@@ -413,7 +415,7 @@ providing the LVM-related functionality.
 %package lvm-devel
 Summary:     Development files for the libblockdev-lvm plugin/library
 Requires: %{name}-lvm%{?_isa} = %{version}-%{release}
-Requires: %{name}-utils-devel%{?_isa}
+Requires: %{name}-utils-devel%{?_isa} = %{version}-%{release}
 Requires: glib2-devel
 
 %description lvm-devel
@@ -425,10 +427,8 @@ with the libblockdev-lvm plugin/library.
 %package lvm-dbus
 BuildRequires: device-mapper-devel
 Summary:     The LVM plugin for the libblockdev library
-Requires: %{name}-utils%{?_isa} >= 1.4
+Requires: %{name}-utils%{?_isa} = %{version}-%{release}
 Requires: lvm2-dbusd >= 2.02.156
-# for thin_metadata_size
-Requires: device-mapper-persistent-data
 
 %description lvm-dbus
 The libblockdev library plugin (and in the same time a standalone library)
@@ -437,7 +437,7 @@ providing the LVM-related functionality utilizing the LVM DBus API.
 %package lvm-dbus-devel
 Summary:     Development files for the libblockdev-lvm-dbus plugin/library
 Requires: %{name}-lvm-dbus%{?_isa} = %{version}-%{release}
-Requires: %{name}-utils-devel%{?_isa} >= 1.4
+Requires: %{name}-utils-devel%{?_isa} = %{version}-%{release}
 Requires: glib2-devel
 
 %description lvm-dbus-devel
@@ -450,7 +450,7 @@ with the libblockdev-lvm-dbus plugin/library.
 %package mdraid
 BuildRequires: libbytesize-devel
 Summary:     The MD RAID plugin for the libblockdev library
-Requires: %{name}-utils%{?_isa} >= 0.11
+Requires: %{name}-utils%{?_isa} = %{version}-%{release}
 Requires: mdadm
 
 %description mdraid
@@ -460,7 +460,7 @@ providing the functionality related to MD RAID.
 %package mdraid-devel
 Summary:     Development files for the libblockdev-mdraid plugin/library
 Requires: %{name}-mdraid%{?_isa} = %{version}-%{release}
-Requires: %{name}-utils-devel%{?_isa}
+Requires: %{name}-utils-devel%{?_isa} = %{version}-%{release}
 Requires: glib2-devel
 
 %description mdraid-devel
@@ -473,8 +473,8 @@ with the libblockdev-mdraid plugin/library.
 %package mpath
 BuildRequires: device-mapper-devel
 Summary:     The multipath plugin for the libblockdev library
-Requires: %{name}-utils%{?_isa} >= 0.11
-Recommends: device-mapper-multipath
+Requires: %{name}-utils%{?_isa} = %{version}-%{release}
+Requires: device-mapper-multipath
 
 %description mpath
 The libblockdev library plugin (and in the same time a standalone library)
@@ -483,7 +483,7 @@ providing the functionality related to multipath devices.
 %package mpath-devel
 Summary:     Development files for the libblockdev-mpath plugin/library
 Requires: %{name}-mpath%{?_isa} = %{version}-%{release}
-Requires: %{name}-utils-devel%{?_isa}
+Requires: %{name}-utils-devel%{?_isa} = %{version}-%{release}
 Requires: glib2-devel
 
 %description mpath-devel
@@ -496,7 +496,7 @@ with the libblockdev-mpath plugin/library.
 BuildRequires: ndctl-devel
 BuildRequires: libuuid-devel
 Summary:     The NVDIMM plugin for the libblockdev library
-Requires: %{name}-utils%{?_isa} >= 0.11
+Requires: %{name}-utils%{?_isa} = %{version}-%{release}
 Requires: ndctl
 
 %description nvdimm
@@ -506,7 +506,7 @@ providing the functionality related to operations with NVDIMM devices.
 %package nvdimm-devel
 Summary:     Development files for the libblockdev-nvdimm plugin/library
 Requires: %{name}-nvdimm%{?_isa} = %{version}-%{release}
-Requires: %{name}-utils-devel%{?_isa}
+Requires: %{name}-utils-devel%{?_isa} = %{version}-%{release}
 Requires: glib2-devel
 
 %description nvdimm-devel
@@ -515,11 +515,34 @@ with the libblockdev-nvdimm plugin/library.
 %endif
 
 
+%if %{with_nvme}
+%package nvme
+BuildRequires: libnvme-devel
+BuildRequires: libuuid-devel
+Summary:     The NVMe plugin for the libblockdev library
+Requires: %{name}-utils%{?_isa} = %{version}-%{release}
+
+%description nvme
+The libblockdev library plugin (and in the same time a standalone library)
+providing the functionality related to operations with NVMe devices.
+
+%package nvme-devel
+Summary:     Development files for the libblockdev-nvme plugin/library
+Requires: %{name}-nvme%{?_isa} = %{version}-%{release}
+Requires: %{name}-utils-devel%{?_isa} = %{version}-%{release}
+Requires: glib2-devel
+
+%description nvme-devel
+This package contains header files and pkg-config files needed for development
+with the libblockdev-nvme plugin/library.
+%endif
+
+
 %if %{with_part}
 %package part
 BuildRequires: parted-devel
 Summary:     The partitioning plugin for the libblockdev library
-Requires: %{name}-utils%{?_isa} >= 0.11
+Requires: %{name}-utils%{?_isa} = %{version}-%{release}
 Requires: gdisk
 Requires: util-linux
 
@@ -530,7 +553,7 @@ providing the functionality related to partitioning.
 %package part-devel
 Summary:     Development files for the libblockdev-part plugin/library
 Requires: %{name}-part%{?_isa} = %{version}-%{release}
-Requires: %{name}-utils-devel%{?_isa}
+Requires: %{name}-utils-devel%{?_isa} = %{version}-%{release}
 Requires: glib2-devel
 
 %description part-devel
@@ -543,7 +566,7 @@ with the libblockdev-part plugin/library.
 %package swap
 BuildRequires: libblkid-devel
 Summary:     The swap plugin for the libblockdev library
-Requires: %{name}-utils%{?_isa} >= 0.11
+Requires: %{name}-utils%{?_isa} = %{version}-%{release}
 Requires: util-linux
 
 %description swap
@@ -553,7 +576,7 @@ providing the functionality related to swap devices.
 %package swap-devel
 Summary:     Development files for the libblockdev-swap plugin/library
 Requires: %{name}-swap%{?_isa} = %{version}-%{release}
-Requires: %{name}-utils-devel%{?_isa}
+Requires: %{name}-utils-devel%{?_isa} = %{version}-%{release}
 Requires: glib2-devel
 
 %description swap-devel
@@ -567,7 +590,7 @@ with the libblockdev-swap plugin/library.
 BuildRequires: libbytesize-devel
 BuildRequires: libyaml-devel
 Summary:     The vdo plugin for the libblockdev library
-Requires: %{name}-utils%{?_isa} >= 0.11
+Requires: %{name}-utils%{?_isa} = %{version}-%{release}
 
 # weak dependencies doesn't work on older RHEL
 %if (0%{?rhel} && 0%{?rhel} <= 7)
@@ -587,7 +610,7 @@ providing the functionality related to VDO devices.
 %package vdo-devel
 Summary:     Development files for the libblockdev-vdo plugin/library
 Requires: %{name}-vdo%{?_isa} = %{version}-%{release}
-Requires: %{name}-utils-devel%{?_isa}
+Requires: %{name}-utils-devel%{?_isa} = %{version}-%{release}
 Requires: glib2-devel
 
 %description vdo-devel
@@ -598,8 +621,8 @@ with the libblockdev-vdo plugin/library.
 %if %{with_tools}
 %package tools
 Summary:    Various nice tools based on libblockdev
-Requires:   %{name}
-Requires:   %{name}-lvm
+Requires:   %{name} = %{version}-%{release}
+Requires:   %{name}-lvm = %{version}-%{release}
 BuildRequires: libbytesize-devel
 %if %{with_lvm_dbus} == 1
 Recommends: %{name}-lvm-dbus
@@ -614,6 +637,7 @@ Various nice storage-related tools based on libblockdev.
 %package s390
 Summary:    The s390 plugin for the libblockdev library
 Requires: s390utils
+Requires: %{name}-utils%{?_isa} = %{version}-%{release}
 
 %description s390
 The libblockdev library plugin (and in the same time a standalone library)
@@ -622,7 +646,7 @@ providing the functionality related to s390 devices.
 %package s390-devel
 Summary:     Development files for the libblockdev-s390 plugin/library
 Requires: %{name}-s390%{?_isa} = %{version}-%{release}
-Requires: %{name}-utils-devel%{?_isa}
+Requires: %{name}-utils-devel%{?_isa} = %{version}-%{release}
 Requires: glib2-devel
 
 %description s390-devel
@@ -674,6 +698,10 @@ Requires: %{name}-mpath%{?_isa} = %{version}-%{release}
 Requires: %{name}-nvdimm%{?_isa} = %{version}-%{release}
 %endif
 
+%if %{with_nvme}
+Requires: %{name}-nvme%{?_isa} = %{version}-%{release}
+%endif
+
 %if %{with_part}
 Requires: %{name}-part%{?_isa} = %{version}-%{release}
 %endif
@@ -702,11 +730,6 @@ A meta-package that pulls all the libblockdev plugins as dependencies.
 %patch3 -p1
 %patch4 -p1
 %patch5 -p1
-%patch6 -p1
-%patch7 -p1
-%patch8 -p1
-%patch9 -p1
-%patch10 -p1
 
 %build
 autoreconf -ivf
@@ -759,6 +782,10 @@ find %{buildroot} -type f -name "*.la" | xargs %{__rm}
 
 %if %{with_nvdimm}
 %ldconfig_scriptlets nvdimm
+%endif
+
+%if %{with_nvme}
+%ldconfig_scriptlets nvme
 %endif
 
 %if %{with_part}
@@ -960,6 +987,17 @@ find %{buildroot} -type f -name "*.la" | xargs %{__rm}
 %endif
 
 
+%if %{with_nvme}
+%files nvme
+%{_libdir}/libbd_nvme.so.*
+
+%files nvme-devel
+%{_libdir}/libbd_nvme.so
+%dir %{_includedir}/blockdev
+%{_includedir}/blockdev/nvme.h
+%endif
+
+
 %if %{with_part}
 %files part
 %{_libdir}/libbd_part.so.*
@@ -1010,6 +1048,51 @@ find %{buildroot} -type f -name "*.la" | xargs %{__rm}
 %files plugins-all
 
 %changelog
+* Fri Mar 03 2023 Michel Alexandre Salim <salimma@centosproject.org> - 2.28-4.1
+- Enable Btrfs for CentOS Hyperscale SIG
+
+* Thu Jan 05 2023 Vojtech Trefny <vtrefny@redhat.com> - 2.28-4
+- nvme: Fix namespace identifiers
+  Resolves: rhbz#2151535
+- nvme: Avoid sending NVME_IDENTIFY_CNS_NS_DESC_LIST on older devices
+  Related: rhbz#2151535
+
+* Mon Nov 28 2022 Vojtech Trefny <vtrefny@redhat.com> - 2.28-3
+- Fix double free in write_escrow_data_file
+  Resolves: rhbz#2143226
+
+* Thu Sep 22 2022 Vojtech Trefny <vtrefny@redhat.com> - 2.28-2
+- NVMe plugin backport
+  Resolves: rhbz#2123338
+
+* Wed Sep 14 2022 Vojtech Trefny <vtrefny@redhat.com> - 2.28-1
+- Rebase to the latest upstream release 2.28
+  Resolves: rhbz#2123346
+- Add dependency on device-mapper-multipath to libblockdev-mpath
+  Resolves: rhbz#2121072
+- Fix spec issues found by rpminspect
+  Resolves: rhbz#2116544
+
+* Mon Aug 08 2022 Vojtech Trefny <vtrefny@redhat.com> - 2.25-14
+- tests: Fix expected extended partition flags with new parted
+  Related: rhbz#2109026
+- mdraid: Fix copy-paste error when checking return value
+  Related: rhbz#2109026
+
+* Mon Aug 08 2022 Vojtech Trefny <vtrefny@redhat.com> - 2.25-13
+- Fix getting UUID for DDF containers
+  Resolves: rhbz#2109026
+
+* Wed May 11 2022 Vojtech Trefny <vtrefny@redhat.com> - 2.25-12
+- tests: Lower expected free space on newly created Ext filesystems
+  Resolves: rhbz#2065943
+
+* Mon Jan 10 2022 Vojtech Trefny <vtrefny@redhat.com> - 2.25-11
+- tests: Wait for raid and mirrored LVs to be synced before removing
+  Resolves: rhbz#2030647
+- spec: Require the same version of utils for lvm-devel and lvm-dbus-devel
+  Resolves: rhbz#2028113
+
 * Sat Jan 15 2022 Neal Gompa <ngompa@centosproject.org> - 2.25-10.1
 - Enable Btrfs for CentOS Hyperscale SIG
 
