@@ -1,7 +1,7 @@
-From e364883416785d51ff8eb132b63bd802ab0ccfe9 Mon Sep 17 00:00:00 2001
+From 94d707dd225104ba14422eeb43c73b1f742b12da Mon Sep 17 00:00:00 2001
 From: Vojtech Trefny <vtrefny@redhat.com>
 Date: Tue, 13 Jul 2021 13:22:05 +0200
-Subject: [PATCH 1/8] lvm: Allow configuring global "device filter" for LVM
+Subject: [PATCH 1/7] lvm: Allow configuring global "device filter" for LVM
  commands
 
 Starting with 2.03.12 LVM introduces a new system for telling LVM
@@ -14,17 +14,17 @@ for our users, this commit introduces a new function to configure
 this globally, which we already do for the --config option.
 ---
  src/lib/plugin_apis/lvm.api |  23 +++
- src/plugins/lvm-dbus.c      |  74 ++++++++-
+ src/plugins/lvm-dbus.c      |  75 ++++++++-
  src/plugins/lvm.c           |  97 ++++++++++--
  src/plugins/lvm.h           |   4 +
  tests/library_test.py       | 304 ++++++++++++++++++++----------------
  tests/lvm_dbus_tests.py     |  47 +++++-
  tests/lvm_test.py           |  50 ++++++
  tests/overrides_test.py     |  23 ++-
- 8 files changed, 469 insertions(+), 153 deletions(-)
+ 8 files changed, 470 insertions(+), 153 deletions(-)
 
 diff --git a/src/lib/plugin_apis/lvm.api b/src/lib/plugin_apis/lvm.api
-index 563c104..62f602f 100644
+index c695c111..23f68b81 100644
 --- a/src/lib/plugin_apis/lvm.api
 +++ b/src/lib/plugin_apis/lvm.api
 @@ -601,6 +601,7 @@ typedef enum {
@@ -65,7 +65,7 @@ index 563c104..62f602f 100644
   * bd_lvm_cache_get_default_md_size:
   * @cache_size: size of the cache to determine MD size for
 diff --git a/src/plugins/lvm-dbus.c b/src/plugins/lvm-dbus.c
-index 144551f..d1726ed 100644
+index 51572c9a..b47ed0ef 100644
 --- a/src/plugins/lvm-dbus.c
 +++ b/src/plugins/lvm-dbus.c
 @@ -35,6 +35,8 @@
@@ -77,7 +77,13 @@ index 144551f..d1726ed 100644
  #define LVM_BUS_NAME "com.redhat.lvmdbus1"
  #define LVM_OBJ_PREFIX "/com/redhat/lvmdbus1"
  #define MANAGER_OBJ "/com/redhat/lvmdbus1/Manager"
-@@ -247,6 +249,14 @@ static volatile guint avail_features = 0;
+@@ -241,11 +243,20 @@ static gboolean setup_dbus_connection (GError **error) {
+     return TRUE;
+ }
+ 
++static volatile guint avail_deps = 0;
+ static volatile guint avail_dbus_deps = 0;
+ static volatile guint avail_features = 0;
  static volatile guint avail_module_deps = 0;
  static GMutex deps_check_lock;
  
@@ -92,16 +98,16 @@ index 144551f..d1726ed 100644
  #define DBUS_DEPS_LVMDBUSD 0
  #define DBUS_DEPS_LVMDBUSD_MASK (1 << DBUS_DEPS_LVMDBUSD)
  #define DBUS_DEPS_LAST 1
-@@ -385,6 +395,8 @@ gboolean bd_lvm_is_tech_avail (BDLVMTech tech, guint64 mode, GError **error) {
-             return check_dbus_deps (&avail_dbus_deps, DBUS_DEPS_LVMDBUSD_MASK, dbus_deps, DBUS_DEPS_LAST, &deps_check_lock, error) &&
-                    check_features (&avail_features, FEATURES_VDO_MASK, features, FEATURES_LAST, &deps_check_lock, error) &&
-                    check_module_deps (&avail_module_deps, MODULE_DEPS_VDO_MASK, module_deps, MODULE_DEPS_LAST, &deps_check_lock, error);
+@@ -378,6 +389,8 @@ gboolean bd_lvm_is_tech_avail (BDLVMTech tech, guint64 mode, GError **error) {
+         return check_dbus_deps (&avail_dbus_deps, DBUS_DEPS_LVMDBUSD_MASK, dbus_deps, DBUS_DEPS_LAST, &deps_check_lock, error) &&
+                check_features (&avail_features, FEATURES_VDO_MASK, features, FEATURES_LAST, &deps_check_lock, error) &&
+                check_module_deps (&avail_module_deps, MODULE_DEPS_VDO_MASK, module_deps, MODULE_DEPS_LAST, &deps_check_lock, error);
 +    case BD_LVM_TECH_DEVICES:
 +        return check_deps (&avail_deps, DEPS_LVMDEVICES_MASK, deps, DEPS_LAST, &deps_check_lock, error);
      default:
          /* everything is supported by this implementation of the plugin */
          return check_dbus_deps (&avail_dbus_deps, DBUS_DEPS_LVMDBUSD_MASK, dbus_deps, DBUS_DEPS_LAST, &deps_check_lock, error);
-@@ -522,6 +534,7 @@ static gboolean unbox_params_and_add (GVariant *params, GVariantBuilder *builder
+@@ -515,6 +528,7 @@ static gboolean unbox_params_and_add (GVariant *params, GVariantBuilder *builder
  
  static GVariant* call_lvm_method (const gchar *obj, const gchar *intf, const gchar *method, GVariant *params, GVariant *extra_params, const BDExtraArg **extra_args, guint64 *task_id, guint64 *progress_id, gboolean lock_config, GError **error) {
      GVariant *config = NULL;
@@ -109,7 +115,7 @@ index 144551f..d1726ed 100644
      GVariant *param = NULL;
      GVariantIter iter;
      GVariantBuilder builder;
-@@ -543,8 +556,8 @@ static GVariant* call_lvm_method (const gchar *obj, const gchar *intf, const gch
+@@ -536,8 +550,8 @@ static GVariant* call_lvm_method (const gchar *obj, const gchar *intf, const gch
      if (lock_config)
          g_mutex_lock (&global_config_lock);
  
@@ -120,7 +126,7 @@ index 144551f..d1726ed 100644
              /* add the global config to the extra_params */
              g_variant_builder_init (&extra_builder, G_VARIANT_TYPE_DICTIONARY);
  
-@@ -565,6 +578,11 @@ static GVariant* call_lvm_method (const gchar *obj, const gchar *intf, const gch
+@@ -558,6 +572,11 @@ static GVariant* call_lvm_method (const gchar *obj, const gchar *intf, const gch
                  g_variant_builder_add (&extra_builder, "{sv}", "--config", config);
                  added_extra = TRUE;
              }
@@ -132,7 +138,7 @@ index 144551f..d1726ed 100644
  
              if (added_extra)
                  config_extra_params = g_variant_builder_end (&extra_builder);
-@@ -2651,6 +2669,58 @@ gchar* bd_lvm_get_global_config (GError **error UNUSED) {
+@@ -2654,6 +2673,58 @@ gchar* bd_lvm_get_global_config (GError **error UNUSED) {
      return ret;
  }
  
@@ -192,7 +198,7 @@ index 144551f..d1726ed 100644
   * bd_lvm_cache_get_default_md_size:
   * @cache_size: size of the cache to determine MD size for
 diff --git a/src/plugins/lvm.c b/src/plugins/lvm.c
-index 2be1dbd..c0d8198 100644
+index 26af0d19..42ee0f90 100644
 --- a/src/plugins/lvm.c
 +++ b/src/plugins/lvm.c
 @@ -34,6 +34,8 @@
@@ -309,7 +315,7 @@ index 2be1dbd..c0d8198 100644
      g_free (argv);
  
      return success;
-@@ -2018,6 +2041,58 @@ gchar* bd_lvm_get_global_config (GError **error UNUSED) {
+@@ -2033,6 +2056,58 @@ gchar* bd_lvm_get_global_config (GError **error UNUSED) {
      return ret;
  }
  
@@ -369,7 +375,7 @@ index 2be1dbd..c0d8198 100644
   * bd_lvm_cache_get_default_md_size:
   * @cache_size: size of the cache to determine MD size for
 diff --git a/src/plugins/lvm.h b/src/plugins/lvm.h
-index 2162d76..8063693 100644
+index 2162d769..8063693f 100644
 --- a/src/plugins/lvm.h
 +++ b/src/plugins/lvm.h
 @@ -216,6 +216,7 @@ typedef enum {
@@ -391,7 +397,7 @@ index 2162d76..8063693 100644
  const gchar* bd_lvm_cache_get_mode_str (BDLVMCacheMode mode, GError **error);
  BDLVMCacheMode bd_lvm_cache_get_mode_from_str (const gchar *mode_str, GError **error);
 diff --git a/tests/library_test.py b/tests/library_test.py
-index 08e44fd..efd17bd 100644
+index 08e44fdc..efd17bd2 100644
 --- a/tests/library_test.py
 +++ b/tests/library_test.py
 @@ -13,18 +13,178 @@ class LibraryOpsTestCase(unittest.TestCase):
@@ -739,10 +745,10 @@ index 08e44fd..efd17bd 100644
      def test_dep_checks_disabled(self):
          """Verify that disabling runtime dep checks works"""
 diff --git a/tests/lvm_dbus_tests.py b/tests/lvm_dbus_tests.py
-index 4882da8..35ace37 100644
+index 3fb7946a..ae26c6d2 100644
 --- a/tests/lvm_dbus_tests.py
 +++ b/tests/lvm_dbus_tests.py
-@@ -33,6 +33,11 @@ class LVMTestCase(unittest.TestCase):
+@@ -50,6 +50,11 @@ class LVMTestCase(unittest.TestCase):
              else:
                  BlockDev.reinit([cls.ps, cls.ps2], True, None)
  
@@ -754,7 +760,7 @@ index 4882da8..35ace37 100644
      @classmethod
      def _get_lvm_version(cls):
          _ret, out, _err = run_command("lvm version")
-@@ -44,8 +49,7 @@ class LVMTestCase(unittest.TestCase):
+@@ -61,8 +66,7 @@ class LVMTestCase(unittest.TestCase):
  @unittest.skipUnless(lvm_dbus_running, "LVM DBus not running")
  class LvmNoDevTestCase(LVMTestCase):
  
@@ -764,7 +770,7 @@ index 4882da8..35ace37 100644
          self._log = ""
  
      @tag_test(TestTags.NOSTORAGE)
-@@ -227,6 +231,45 @@ class LvmNoDevTestCase(LVMTestCase):
+@@ -250,6 +254,45 @@ class LvmNoDevTestCase(LVMTestCase):
          succ = BlockDev.lvm_set_global_config(None)
          self.assertTrue(succ)
  
@@ -811,10 +817,10 @@ index 4882da8..35ace37 100644
      def test_cache_get_default_md_size(self):
          """Verify that default cache metadata size is calculated properly"""
 diff --git a/tests/lvm_test.py b/tests/lvm_test.py
-index eb94c91..b37a879 100644
+index 7be8f1ab..11d8c94e 100644
 --- a/tests/lvm_test.py
 +++ b/tests/lvm_test.py
-@@ -22,10 +22,17 @@ class LVMTestCase(unittest.TestCase):
+@@ -39,10 +39,17 @@ class LVMTestCase(unittest.TestCase):
          ps.so_name = "libbd_lvm.so.2"
          cls.requested_plugins = [ps]
  
@@ -832,7 +838,7 @@ index eb94c91..b37a879 100644
  
      @classmethod
      def _get_lvm_version(cls):
-@@ -39,6 +46,8 @@ class LVMTestCase(unittest.TestCase):
+@@ -56,6 +63,8 @@ class LVMTestCase(unittest.TestCase):
  class LvmNoDevTestCase(LVMTestCase):
      def __init__(self, *args, **kwargs):
          super(LvmNoDevTestCase, self).__init__(*args, **kwargs)
@@ -841,7 +847,7 @@ index eb94c91..b37a879 100644
          self._log = ""
  
      @tag_test(TestTags.NOSTORAGE)
-@@ -213,6 +222,44 @@ class LvmNoDevTestCase(LVMTestCase):
+@@ -236,6 +245,44 @@ class LvmNoDevTestCase(LVMTestCase):
          succ = BlockDev.lvm_set_global_config(None)
          self.assertTrue(succ)
  
@@ -886,7 +892,7 @@ index eb94c91..b37a879 100644
      @tag_test(TestTags.NOSTORAGE)
      def test_cache_get_default_md_size(self):
          """Verify that default cache metadata size is calculated properly"""
-@@ -1335,6 +1382,9 @@ class LvmPVVGcachedThpoolstatsTestCase(LvmPVVGLVTestCase):
+@@ -1406,6 +1453,9 @@ class LvmPVVGcachedThpoolstatsTestCase(LvmPVVGLVTestCase):
  
  class LVMUnloadTest(LVMTestCase):
      def setUp(self):
@@ -897,7 +903,7 @@ index eb94c91..b37a879 100644
          # tests
          self.addCleanup(BlockDev.reinit, self.requested_plugins, True, None)
 diff --git a/tests/overrides_test.py b/tests/overrides_test.py
-index 8e7f5a5..d3faf3c 100644
+index 8e7f5a5a..d3faf3cf 100644
 --- a/tests/overrides_test.py
 +++ b/tests/overrides_test.py
 @@ -15,10 +15,12 @@ class OverridesTest(unittest.TestCase):
@@ -957,13 +963,13 @@ index 8e7f5a5..d3faf3c 100644
          # load the plugins back
          self.assertTrue(BlockDev.reinit(self.requested_plugins, True, None))
 -- 
-2.31.1
+2.37.3
 
 
-From bebd74962db6fb7b5314be411a4d02b21554d80f Mon Sep 17 00:00:00 2001
+From 707de091b8848b95cc78faa4299119844aab4172 Mon Sep 17 00:00:00 2001
 From: Vojtech Trefny <vtrefny@redhat.com>
 Date: Tue, 13 Jul 2021 13:27:32 +0200
-Subject: [PATCH 2/8] lvm: Add functions for managing LVM devices file
+Subject: [PATCH 2/7] lvm: Add functions for managing LVM devices file
 
 Currently covers only --adddev and --deldev from the lvmdevices
 command.
@@ -978,7 +984,7 @@ command.
  7 files changed, 220 insertions(+), 2 deletions(-)
 
 diff --git a/src/lib/plugin_apis/lvm.api b/src/lib/plugin_apis/lvm.api
-index 62f602f..bce2920 100644
+index 23f68b81..b869afcc 100644
 --- a/src/lib/plugin_apis/lvm.api
 +++ b/src/lib/plugin_apis/lvm.api
 @@ -1685,4 +1685,30 @@ GHashTable* bd_lvm_vdo_get_stats_full (const gchar *vg_name, const gchar *pool_n
@@ -1013,10 +1019,10 @@ index 62f602f..bce2920 100644
 +
  #endif  /* BD_LVM_API */
 diff --git a/src/plugins/lvm-dbus.c b/src/plugins/lvm-dbus.c
-index d1726ed..44d2794 100644
+index b47ed0ef..86ca28ca 100644
 --- a/src/plugins/lvm-dbus.c
 +++ b/src/plugins/lvm-dbus.c
-@@ -3938,3 +3938,55 @@ BDLVMVDOStats* bd_lvm_vdo_get_stats (const gchar *vg_name, const gchar *pool_nam
+@@ -3950,3 +3950,55 @@ BDLVMVDOStats* bd_lvm_vdo_get_stats (const gchar *vg_name, const gchar *pool_nam
  
      return stats;
  }
@@ -1073,10 +1079,10 @@ index d1726ed..44d2794 100644
 +    return bd_utils_exec_and_report_error (args, extra, error);
 +}
 diff --git a/src/plugins/lvm.c b/src/plugins/lvm.c
-index c0d8198..94c6a22 100644
+index 42ee0f90..3bd8fae1 100644
 --- a/src/plugins/lvm.c
 +++ b/src/plugins/lvm.c
-@@ -3235,3 +3235,55 @@ BDLVMVDOStats* bd_lvm_vdo_get_stats (const gchar *vg_name, const gchar *pool_nam
+@@ -3250,3 +3250,55 @@ BDLVMVDOStats* bd_lvm_vdo_get_stats (const gchar *vg_name, const gchar *pool_nam
  
      return stats;
  }
@@ -1133,7 +1139,7 @@ index c0d8198..94c6a22 100644
 +    return bd_utils_exec_and_report_error (args, extra, error);
 +}
 diff --git a/src/plugins/lvm.h b/src/plugins/lvm.h
-index 8063693..5ca2a9d 100644
+index 8063693f..5ca2a9d7 100644
 --- a/src/plugins/lvm.h
 +++ b/src/plugins/lvm.h
 @@ -333,4 +333,7 @@ BDLVMVDOWritePolicy bd_lvm_get_vdo_write_policy_from_str (const gchar *policy_st
@@ -1145,7 +1151,7 @@ index 8063693..5ca2a9d 100644
 +
  #endif /* BD_LVM */
 diff --git a/src/python/gi/overrides/BlockDev.py b/src/python/gi/overrides/BlockDev.py
-index f768c8b..715a262 100644
+index ea059060..8574ab04 100644
 --- a/src/python/gi/overrides/BlockDev.py
 +++ b/src/python/gi/overrides/BlockDev.py
 @@ -724,6 +724,21 @@ def lvm_vdo_pool_convert(vg_name, lv_name, pool_name, virtual_size, index_memory
@@ -1171,10 +1177,10 @@ index f768c8b..715a262 100644
  @override(BlockDev.md_get_superblock_size)
  def md_get_superblock_size(size, version=None):
 diff --git a/tests/lvm_dbus_tests.py b/tests/lvm_dbus_tests.py
-index 35ace37..fb1a9ed 100644
+index ae26c6d2..82e4761d 100644
 --- a/tests/lvm_dbus_tests.py
 +++ b/tests/lvm_dbus_tests.py
-@@ -10,7 +10,7 @@ import subprocess
+@@ -12,7 +12,7 @@ from contextlib import contextmanager
  from distutils.version import LooseVersion
  from itertools import chain
  
@@ -1183,10 +1189,10 @@ index 35ace37..fb1a9ed 100644
  from gi.repository import BlockDev, GLib
  
  import dbus
-@@ -1696,3 +1696,38 @@ class LVMVDOTest(LVMTestCase):
- 
-         full_stats = BlockDev.lvm_vdo_get_stats_full("testVDOVG", "vdoPool")
-         self.assertIn("writeAmplificationRatio", full_stats.keys())
+@@ -1785,3 +1785,38 @@ class LvmConfigTestPvremove(LvmPVonlyTestCase):
+         BlockDev.lvm_set_global_config("")
+         succ = BlockDev.lvm_pvremove(self.loop_dev)
+         self.assertTrue(succ)
 +
 +
 +class LvmTestDevicesFile(LvmPVonlyTestCase):
@@ -1223,11 +1229,11 @@ index 35ace37..fb1a9ed 100644
 +        dfile = read_file("/etc/lvm/devices/" + self.devicefile)
 +        self.assertNotIn(self.loop_dev, dfile)
 diff --git a/tests/lvm_test.py b/tests/lvm_test.py
-index b37a879..786434f 100644
+index 11d8c94e..6ddeaa6a 100644
 --- a/tests/lvm_test.py
 +++ b/tests/lvm_test.py
-@@ -9,7 +9,7 @@ import shutil
- import subprocess
+@@ -11,7 +11,7 @@ import time
+ from contextlib import contextmanager
  from distutils.version import LooseVersion
  
 -from utils import create_sparse_tempfile, create_lio_device, delete_lio_device, fake_utils, fake_path, TestTags, tag_test, run_command
@@ -1235,10 +1241,10 @@ index b37a879..786434f 100644
  from gi.repository import BlockDev, GLib
  
  
-@@ -1682,3 +1682,38 @@ class LVMVDOTest(LVMTestCase):
- 
-         full_stats = BlockDev.lvm_vdo_get_stats_full("testVDOVG", "vdoPool")
-         self.assertIn("writeAmplificationRatio", full_stats.keys())
+@@ -1765,3 +1765,38 @@ class LvmConfigTestPvremove(LvmPVonlyTestCase):
+         BlockDev.lvm_set_global_config("")
+         succ = BlockDev.lvm_pvremove(self.loop_dev)
+         self.assertTrue(succ)
 +
 +
 +class LvmTestDevicesFile(LvmPVonlyTestCase):
@@ -1275,13 +1281,13 @@ index b37a879..786434f 100644
 +        dfile = read_file("/etc/lvm/devices/" + self.devicefile)
 +        self.assertNotIn(self.loop_dev, dfile)
 -- 
-2.31.1
+2.37.3
 
 
-From 8d8cbe7169cb94b01e7064a0d00b7d86baf5e652 Mon Sep 17 00:00:00 2001
+From 4c832576df8918c269db8fe2cb7eb74e45628d6c Mon Sep 17 00:00:00 2001
 From: Vojtech Trefny <vtrefny@redhat.com>
 Date: Fri, 15 Oct 2021 13:18:54 +0200
-Subject: [PATCH 3/8] lvm: Report special error when system.devices file is not
+Subject: [PATCH 3/7] lvm: Report special error when system.devices file is not
  enabled
 
 This can be disabled either in LVM by a compile time option or
@@ -1298,7 +1304,7 @@ and not being supported at all.
  6 files changed, 162 insertions(+)
 
 diff --git a/src/lib/plugin_apis/lvm.api b/src/lib/plugin_apis/lvm.api
-index bce2920..b96bcfd 100644
+index b869afcc..b8cde70b 100644
 --- a/src/lib/plugin_apis/lvm.api
 +++ b/src/lib/plugin_apis/lvm.api
 @@ -44,6 +44,7 @@ typedef enum {
@@ -1310,10 +1316,10 @@ index bce2920..b96bcfd 100644
  
  typedef enum {
 diff --git a/src/plugins/lvm-dbus.c b/src/plugins/lvm-dbus.c
-index 44d2794..22204d5 100644
+index 86ca28ca..7f48e422 100644
 --- a/src/plugins/lvm-dbus.c
 +++ b/src/plugins/lvm-dbus.c
-@@ -3939,6 +3939,64 @@ BDLVMVDOStats* bd_lvm_vdo_get_stats (const gchar *vg_name, const gchar *pool_nam
+@@ -3951,6 +3951,64 @@ BDLVMVDOStats* bd_lvm_vdo_get_stats (const gchar *vg_name, const gchar *pool_nam
      return stats;
  }
  
@@ -1378,7 +1384,7 @@ index 44d2794..22204d5 100644
  /**
   * bd_lvm_devices_add:
   * @device: device (PV) to add to the devices file
-@@ -3957,6 +4015,12 @@ gboolean bd_lvm_devices_add (const gchar *device, const gchar *devices_file, con
+@@ -3969,6 +4027,12 @@ gboolean bd_lvm_devices_add (const gchar *device, const gchar *devices_file, con
      if (!bd_lvm_is_tech_avail (BD_LVM_TECH_DEVICES, 0, error))
          return FALSE;
  
@@ -1391,7 +1397,7 @@ index 44d2794..22204d5 100644
      if (devices_file) {
          devfile = g_strdup_printf ("--devicesfile=%s", devices_file);
          args[3] = devfile;
-@@ -3983,6 +4047,12 @@ gboolean bd_lvm_devices_delete (const gchar *device, const gchar *devices_file,
+@@ -3995,6 +4059,12 @@ gboolean bd_lvm_devices_delete (const gchar *device, const gchar *devices_file,
      if (!bd_lvm_is_tech_avail (BD_LVM_TECH_DEVICES, 0, error))
          return FALSE;
  
@@ -1405,10 +1411,10 @@ index 44d2794..22204d5 100644
          devfile = g_strdup_printf ("--devicesfile=%s", devices_file);
          args[3] = devfile;
 diff --git a/src/plugins/lvm.c b/src/plugins/lvm.c
-index 94c6a22..605fcb0 100644
+index 3bd8fae1..73d5005f 100644
 --- a/src/plugins/lvm.c
 +++ b/src/plugins/lvm.c
-@@ -3236,6 +3236,54 @@ BDLVMVDOStats* bd_lvm_vdo_get_stats (const gchar *vg_name, const gchar *pool_nam
+@@ -3251,6 +3251,54 @@ BDLVMVDOStats* bd_lvm_vdo_get_stats (const gchar *vg_name, const gchar *pool_nam
      return stats;
  }
  
@@ -1463,7 +1469,7 @@ index 94c6a22..605fcb0 100644
  /**
   * bd_lvm_devices_add:
   * @device: device (PV) to add to the devices file
-@@ -3254,6 +3302,12 @@ gboolean bd_lvm_devices_add (const gchar *device, const gchar *devices_file, con
+@@ -3269,6 +3317,12 @@ gboolean bd_lvm_devices_add (const gchar *device, const gchar *devices_file, con
      if (!bd_lvm_is_tech_avail (BD_LVM_TECH_DEVICES, 0, error))
          return FALSE;
  
@@ -1476,7 +1482,7 @@ index 94c6a22..605fcb0 100644
      if (devices_file) {
          devfile = g_strdup_printf ("--devicesfile=%s", devices_file);
          args[3] = devfile;
-@@ -3280,6 +3334,12 @@ gboolean bd_lvm_devices_delete (const gchar *device, const gchar *devices_file,
+@@ -3295,6 +3349,12 @@ gboolean bd_lvm_devices_delete (const gchar *device, const gchar *devices_file,
      if (!bd_lvm_is_tech_avail (BD_LVM_TECH_DEVICES, 0, error))
          return FALSE;
  
@@ -1490,7 +1496,7 @@ index 94c6a22..605fcb0 100644
          devfile = g_strdup_printf ("--devicesfile=%s", devices_file);
          args[3] = devfile;
 diff --git a/src/plugins/lvm.h b/src/plugins/lvm.h
-index 5ca2a9d..fabf091 100644
+index 5ca2a9d7..fabf091f 100644
 --- a/src/plugins/lvm.h
 +++ b/src/plugins/lvm.h
 @@ -53,6 +53,7 @@ typedef enum {
@@ -1502,10 +1508,10 @@ index 5ca2a9d..fabf091 100644
  
  typedef enum {
 diff --git a/tests/lvm_dbus_tests.py b/tests/lvm_dbus_tests.py
-index fb1a9ed..c411c9e 100644
+index 82e4761d..792c1cc8 100644
 --- a/tests/lvm_dbus_tests.py
 +++ b/tests/lvm_dbus_tests.py
-@@ -1731,3 +1731,18 @@ class LvmTestDevicesFile(LvmPVonlyTestCase):
+@@ -1820,3 +1820,18 @@ class LvmTestDevicesFile(LvmPVonlyTestCase):
  
          dfile = read_file("/etc/lvm/devices/" + self.devicefile)
          self.assertNotIn(self.loop_dev, dfile)
@@ -1525,10 +1531,10 @@ index fb1a9ed..c411c9e 100644
 +        with self.assertRaisesRegex(GLib.GError, "LVM devices file not enabled."):
 +            BlockDev.lvm_devices_add("", self.devicefile)
 diff --git a/tests/lvm_test.py b/tests/lvm_test.py
-index 786434f..315dd07 100644
+index 6ddeaa6a..73fb1030 100644
 --- a/tests/lvm_test.py
 +++ b/tests/lvm_test.py
-@@ -1717,3 +1717,18 @@ class LvmTestDevicesFile(LvmPVonlyTestCase):
+@@ -1800,3 +1800,18 @@ class LvmTestDevicesFile(LvmPVonlyTestCase):
  
          dfile = read_file("/etc/lvm/devices/" + self.devicefile)
          self.assertNotIn(self.loop_dev, dfile)
@@ -1548,13 +1554,13 @@ index 786434f..315dd07 100644
 +        with self.assertRaisesRegex(GLib.GError, "LVM devices file not enabled."):
 +            BlockDev.lvm_devices_add("", self.devicefile)
 -- 
-2.31.1
+2.37.3
 
 
-From 81df85e7ea6e129e78074b6967f80c505d1b08f0 Mon Sep 17 00:00:00 2001
+From 2fdec5f7e42de869d4b2ec80dce597d22dd57617 Mon Sep 17 00:00:00 2001
 From: Vojtech Trefny <vtrefny@redhat.com>
 Date: Fri, 15 Oct 2021 14:21:03 +0200
-Subject: [PATCH 4/8] lvm: Force enable LVM devices file for LvmTestDevicesFile
+Subject: [PATCH 4/7] lvm: Force enable LVM devices file for LvmTestDevicesFile
 
 This feauture might be disabled in lvm.conf so to be able to test
 it we need to override this. The correct handling of the disabled
@@ -1565,10 +1571,10 @@ state is checked in a separate test case.
  2 files changed, 16 insertions(+)
 
 diff --git a/tests/lvm_dbus_tests.py b/tests/lvm_dbus_tests.py
-index c411c9e..9cfc647 100644
+index 792c1cc8..e55535cc 100644
 --- a/tests/lvm_dbus_tests.py
 +++ b/tests/lvm_dbus_tests.py
-@@ -1711,6 +1711,12 @@ class LvmTestDevicesFile(LvmPVonlyTestCase):
+@@ -1800,6 +1800,12 @@ class LvmTestDevicesFile(LvmPVonlyTestCase):
          if not self.devices_avail:
              self.skipTest("skipping LVM devices file test: not supported")
  
@@ -1581,7 +1587,7 @@ index c411c9e..9cfc647 100644
          succ = BlockDev.lvm_pvcreate(self.loop_dev)
          self.assertTrue(succ)
  
-@@ -1732,6 +1738,8 @@ class LvmTestDevicesFile(LvmPVonlyTestCase):
+@@ -1821,6 +1827,8 @@ class LvmTestDevicesFile(LvmPVonlyTestCase):
          dfile = read_file("/etc/lvm/devices/" + self.devicefile)
          self.assertNotIn(self.loop_dev, dfile)
  
@@ -1591,10 +1597,10 @@ index c411c9e..9cfc647 100644
          if not self.devices_avail:
              self.skipTest("skipping LVM devices file test: not supported")
 diff --git a/tests/lvm_test.py b/tests/lvm_test.py
-index 315dd07..ea3b7f8 100644
+index 73fb1030..907b4f59 100644
 --- a/tests/lvm_test.py
 +++ b/tests/lvm_test.py
-@@ -1697,6 +1697,12 @@ class LvmTestDevicesFile(LvmPVonlyTestCase):
+@@ -1780,6 +1780,12 @@ class LvmTestDevicesFile(LvmPVonlyTestCase):
          if not self.devices_avail:
              self.skipTest("skipping LVM devices file test: not supported")
  
@@ -1607,7 +1613,7 @@ index 315dd07..ea3b7f8 100644
          succ = BlockDev.lvm_pvcreate(self.loop_dev)
          self.assertTrue(succ)
  
-@@ -1718,6 +1724,8 @@ class LvmTestDevicesFile(LvmPVonlyTestCase):
+@@ -1801,6 +1807,8 @@ class LvmTestDevicesFile(LvmPVonlyTestCase):
          dfile = read_file("/etc/lvm/devices/" + self.devicefile)
          self.assertNotIn(self.loop_dev, dfile)
  
@@ -1617,13 +1623,13 @@ index 315dd07..ea3b7f8 100644
          if not self.devices_avail:
              self.skipTest("skipping LVM devices file test: not supported")
 -- 
-2.31.1
+2.37.3
 
 
-From 01237b62bb8ad67def7c937185c42152503fbc6f Mon Sep 17 00:00:00 2001
+From 1809a41c0b2b99c8d6a077b5aa70834686980181 Mon Sep 17 00:00:00 2001
 From: Vojtech Trefny <vtrefny@redhat.com>
 Date: Fri, 12 Nov 2021 14:51:39 +0100
-Subject: [PATCH 5/8] tests: Fix resetting global LVM config after LVM devices
+Subject: [PATCH 5/7] tests: Fix resetting global LVM config after LVM devices
  file test
 
 We need to set the config to None/NULL not to an empty string.
@@ -1633,10 +1639,10 @@ We need to set the config to None/NULL not to an empty string.
  2 files changed, 6 insertions(+), 6 deletions(-)
 
 diff --git a/tests/lvm_dbus_tests.py b/tests/lvm_dbus_tests.py
-index 9cfc647..d422869 100644
+index e55535cc..8ae670d5 100644
 --- a/tests/lvm_dbus_tests.py
 +++ b/tests/lvm_dbus_tests.py
-@@ -1711,7 +1711,7 @@ class LvmTestDevicesFile(LvmPVonlyTestCase):
+@@ -1800,7 +1800,7 @@ class LvmTestDevicesFile(LvmPVonlyTestCase):
          if not self.devices_avail:
              self.skipTest("skipping LVM devices file test: not supported")
  
@@ -1645,7 +1651,7 @@ index 9cfc647..d422869 100644
  
          # force-enable the feature, it might be disabled by default
          succ = BlockDev.lvm_set_global_config("devices { use_devicesfile=1 }")
-@@ -1738,13 +1738,13 @@ class LvmTestDevicesFile(LvmPVonlyTestCase):
+@@ -1827,13 +1827,13 @@ class LvmTestDevicesFile(LvmPVonlyTestCase):
          dfile = read_file("/etc/lvm/devices/" + self.devicefile)
          self.assertNotIn(self.loop_dev, dfile)
  
@@ -1662,10 +1668,10 @@ index 9cfc647..d422869 100644
          # checking if the feature is enabled or disabled is hard so lets just disable
          # the devices file using the global config and check lvm_devices_add fails
 diff --git a/tests/lvm_test.py b/tests/lvm_test.py
-index ea3b7f8..882cdf2 100644
+index 907b4f59..095e4bac 100644
 --- a/tests/lvm_test.py
 +++ b/tests/lvm_test.py
-@@ -1697,7 +1697,7 @@ class LvmTestDevicesFile(LvmPVonlyTestCase):
+@@ -1780,7 +1780,7 @@ class LvmTestDevicesFile(LvmPVonlyTestCase):
          if not self.devices_avail:
              self.skipTest("skipping LVM devices file test: not supported")
  
@@ -1674,7 +1680,7 @@ index ea3b7f8..882cdf2 100644
  
          # force-enable the feature, it might be disabled by default
          succ = BlockDev.lvm_set_global_config("devices { use_devicesfile=1 }")
-@@ -1724,13 +1724,13 @@ class LvmTestDevicesFile(LvmPVonlyTestCase):
+@@ -1807,13 +1807,13 @@ class LvmTestDevicesFile(LvmPVonlyTestCase):
          dfile = read_file("/etc/lvm/devices/" + self.devicefile)
          self.assertNotIn(self.loop_dev, dfile)
  
@@ -1691,61 +1697,27 @@ index ea3b7f8..882cdf2 100644
          # checking if the feature is enabled or disabled is hard so lets just disable
          # the devices file using the global config and check lvm_devices_add fails
 -- 
-2.31.1
+2.37.3
 
 
-From 2f33f2af18efa0b337f8383cb6f137d6211fe7fb Mon Sep 17 00:00:00 2001
+From 1c2f1d20a3cfa522b78ab007e8e4f9a5a4bb579d Mon Sep 17 00:00:00 2001
 From: Vojtech Trefny <vtrefny@redhat.com>
 Date: Fri, 12 Nov 2021 15:10:45 +0100
-Subject: [PATCH 6/8] lvm: Do not set global config to and empty string
+Subject: [PATCH 6/7] lvm: Do not set global config to and empty string
 
 If we set it to an empty string we end up running "--config"
 without a parameter and lvm will use whatever is next parameter
 like the device path for pvremove.
 ---
- src/plugins/lvm-dbus.c  |  5 ++++-
- src/plugins/lvm.c       |  5 ++++-
  tests/lvm_dbus_tests.py | 12 ++++++++++++
  tests/lvm_test.py       | 12 ++++++++++++
- 4 files changed, 32 insertions(+), 2 deletions(-)
+ 2 files changed, 24 insertions(+)
 
-diff --git a/src/plugins/lvm-dbus.c b/src/plugins/lvm-dbus.c
-index 22204d5..b7bd019 100644
---- a/src/plugins/lvm-dbus.c
-+++ b/src/plugins/lvm-dbus.c
-@@ -2644,7 +2644,10 @@ gboolean bd_lvm_set_global_config (const gchar *new_config, GError **error UNUSE
-     g_free (global_config_str);
- 
-     /* now store the new one */
--    global_config_str = g_strdup (new_config);
-+    if (!new_config || g_strcmp0 (new_config, "") == 0)
-+         global_config_str = NULL;
-+    else
-+        global_config_str = g_strdup (new_config);
- 
-     g_mutex_unlock (&global_config_lock);
-     return TRUE;
-diff --git a/src/plugins/lvm.c b/src/plugins/lvm.c
-index 605fcb0..124fce7 100644
---- a/src/plugins/lvm.c
-+++ b/src/plugins/lvm.c
-@@ -2016,7 +2016,10 @@ gboolean bd_lvm_set_global_config (const gchar *new_config, GError **error UNUSE
-     g_free (global_config_str);
- 
-     /* now store the new one */
--    global_config_str = g_strdup (new_config);
-+    if (!new_config || g_strcmp0 (new_config, "") == 0)
-+         global_config_str = NULL;
-+    else
-+        global_config_str = g_strdup (new_config);
- 
-     g_mutex_unlock (&global_config_lock);
-     return TRUE;
 diff --git a/tests/lvm_dbus_tests.py b/tests/lvm_dbus_tests.py
-index d422869..5516afe 100644
+index 8ae670d5..61c898c1 100644
 --- a/tests/lvm_dbus_tests.py
 +++ b/tests/lvm_dbus_tests.py
-@@ -1754,3 +1754,15 @@ class LvmTestDevicesFile(LvmPVonlyTestCase):
+@@ -1843,3 +1843,15 @@ class LvmTestDevicesFile(LvmPVonlyTestCase):
  
          with self.assertRaisesRegex(GLib.GError, "LVM devices file not enabled."):
              BlockDev.lvm_devices_add("", self.devicefile)
@@ -1762,10 +1734,10 @@ index d422869..5516afe 100644
 +        succ = BlockDev.lvm_pvremove(self.loop_dev)
 +        self.assertTrue(succ)
 diff --git a/tests/lvm_test.py b/tests/lvm_test.py
-index 882cdf2..e349817 100644
+index 095e4bac..36ff10ec 100644
 --- a/tests/lvm_test.py
 +++ b/tests/lvm_test.py
-@@ -1740,3 +1740,15 @@ class LvmTestDevicesFile(LvmPVonlyTestCase):
+@@ -1823,3 +1823,15 @@ class LvmTestDevicesFile(LvmPVonlyTestCase):
  
          with self.assertRaisesRegex(GLib.GError, "LVM devices file not enabled."):
              BlockDev.lvm_devices_add("", self.devicefile)
@@ -1782,85 +1754,13 @@ index 882cdf2..e349817 100644
 +        succ = BlockDev.lvm_pvremove(self.loop_dev)
 +        self.assertTrue(succ)
 -- 
-2.31.1
+2.37.3
 
 
-From 2a4e610027a2c2a315054b84a323ce973939ca2d Mon Sep 17 00:00:00 2001
-From: Vojtech Trefny <vtrefny@redhat.com>
-Date: Tue, 16 Mar 2021 12:05:37 +0100
-Subject: [PATCH 7/8] vdo: Do not use g_memdup in bd_vdo_stats_copy
-
-g_memdup is deprecated and the replacement g_memdup2 is not yet
-available so lets just do the copy manually.
----
- src/lib/plugin_apis/vdo.api | 17 ++++++++++++++++-
- src/plugins/vdo.c           | 17 ++++++++++++++++-
- 2 files changed, 32 insertions(+), 2 deletions(-)
-
-diff --git a/src/lib/plugin_apis/vdo.api b/src/lib/plugin_apis/vdo.api
-index 936f8e0..312de4e 100644
---- a/src/lib/plugin_apis/vdo.api
-+++ b/src/lib/plugin_apis/vdo.api
-@@ -170,7 +170,22 @@ void bd_vdo_stats_free (BDVDOStats *stats) {
-  * Deprecated: 2.24: Use LVM-VDO integration instead.
-  */
- BDVDOStats* bd_vdo_stats_copy (BDVDOStats *stats) {
--    return g_memdup (stats, sizeof (BDVDOStats));
-+    if (stats == NULL)
-+        return NULL;
-+
-+    BDVDOStats *new_stats = g_new0 (BDVDOStats, 1);
-+
-+    new_stats->block_size = stats->block_size;
-+    new_stats->logical_block_size = stats->logical_block_size;
-+    new_stats->physical_blocks = stats->physical_blocks;
-+    new_stats->data_blocks_used = stats->data_blocks_used;
-+    new_stats->overhead_blocks_used = stats->overhead_blocks_used;
-+    new_stats->logical_blocks_used = stats->logical_blocks_used;
-+    new_stats->used_percent = stats->used_percent;
-+    new_stats->saving_percent = stats->saving_percent;
-+    new_stats->write_amplification_ratio = stats->write_amplification_ratio;
-+
-+    return new_stats;
- }
- 
- GType bd_vdo_stats_get_type () {
-diff --git a/src/plugins/vdo.c b/src/plugins/vdo.c
-index 2352394..d443099 100644
---- a/src/plugins/vdo.c
-+++ b/src/plugins/vdo.c
-@@ -81,7 +81,22 @@ void bd_vdo_stats_free (BDVDOStats *stats) {
- }
- 
- BDVDOStats* bd_vdo_stats_copy (BDVDOStats *stats) {
--    return g_memdup (stats, sizeof (BDVDOStats));
-+    if (stats == NULL)
-+        return NULL;
-+
-+    BDVDOStats *new_stats = g_new0 (BDVDOStats, 1);
-+
-+    new_stats->block_size = stats->block_size;
-+    new_stats->logical_block_size = stats->logical_block_size;
-+    new_stats->physical_blocks = stats->physical_blocks;
-+    new_stats->data_blocks_used = stats->data_blocks_used;
-+    new_stats->overhead_blocks_used = stats->overhead_blocks_used;
-+    new_stats->logical_blocks_used = stats->logical_blocks_used;
-+    new_stats->used_percent = stats->used_percent;
-+    new_stats->saving_percent = stats->saving_percent;
-+    new_stats->write_amplification_ratio = stats->write_amplification_ratio;
-+
-+    return new_stats;
- }
- 
- 
--- 
-2.31.1
-
-
-From 577ea466e3b7af464137e087907ba980ad3994ee Mon Sep 17 00:00:00 2001
+From 05cfb84777c5472550673a1f2150ca357718b3f2 Mon Sep 17 00:00:00 2001
 From: Vojtech Trefny <vtrefny@redhat.com>
 Date: Fri, 26 Nov 2021 15:19:55 +0100
-Subject: [PATCH 8/8] lvm: Use "lvmconfig full" to get valid config instead of
+Subject: [PATCH 7/7] lvm: Use "lvmconfig full" to get valid config instead of
  "current"
 
 "lvmconfig current" doesn't work together with --config even if we
@@ -1872,10 +1772,10 @@ be working in all cases.
  2 files changed, 4 insertions(+), 4 deletions(-)
 
 diff --git a/src/plugins/lvm-dbus.c b/src/plugins/lvm-dbus.c
-index b7bd019..825c5e9 100644
+index 7f48e422..d4b542e2 100644
 --- a/src/plugins/lvm-dbus.c
 +++ b/src/plugins/lvm-dbus.c
-@@ -3955,9 +3955,9 @@ static gboolean _lvm_devices_enabled () {
+@@ -3964,9 +3964,9 @@ static gboolean _lvm_devices_enabled () {
      gint scanned = 0;
      g_autofree gchar *config_arg = NULL;
  
@@ -1888,10 +1788,10 @@ index b7bd019..825c5e9 100644
      /* make sure to include the global config from us when getting the current config value */
      g_mutex_lock (&global_config_lock);
 diff --git a/src/plugins/lvm.c b/src/plugins/lvm.c
-index 124fce7..21320f3 100644
+index 73d5005f..03211f8a 100644
 --- a/src/plugins/lvm.c
 +++ b/src/plugins/lvm.c
-@@ -3251,9 +3251,9 @@ static gboolean _lvm_devices_enabled () {
+@@ -3263,9 +3263,9 @@ static gboolean _lvm_devices_enabled () {
      gboolean enabled = FALSE;
      gint scanned = 0;
  
@@ -1904,5 +1804,5 @@ index 124fce7..21320f3 100644
      if (ret) {
          scanned = sscanf (output, "use_devicesfile=%u", &enabled);
 -- 
-2.31.1
+2.37.3
 
