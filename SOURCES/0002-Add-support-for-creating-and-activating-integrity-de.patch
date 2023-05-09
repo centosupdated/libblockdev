@@ -1,4 +1,4 @@
-From 37f1aff5f5f967d6a4440d176f3de877aab789ac Mon Sep 17 00:00:00 2001
+From 77e6a109043e87f88d2bd2b47d1cefce0eb9f5a9 Mon Sep 17 00:00:00 2001
 From: Vojtech Trefny <vtrefny@redhat.com>
 Date: Mon, 20 Sep 2021 16:38:16 +0200
 Subject: [PATCH 1/3] Add support for creating and activating integrity devices
@@ -6,31 +6,29 @@ Subject: [PATCH 1/3] Add support for creating and activating integrity devices
 This adds support for create, open and close actions for standalone
 integrity devices using cryptsetup.
 ---
- configure.ac                        |   4 +-
+ configure.ac                        |   2 +-
  src/lib/plugin_apis/crypto.api      | 157 +++++++++++++++++
  src/plugins/crypto.c                | 261 +++++++++++++++++++++++++++-
  src/plugins/crypto.h                |  41 +++++
  src/python/gi/overrides/BlockDev.py |  24 +++
- tests/crypto_test.py                |  97 ++++++++++-
- 6 files changed, 576 insertions(+), 8 deletions(-)
+ tests/crypto_test.py                |  96 +++++++++-
+ 6 files changed, 573 insertions(+), 8 deletions(-)
 
 diff --git a/configure.ac b/configure.ac
-index abe1412..13830ae 100644
+index 79bd97d8..79bf8045 100644
 --- a/configure.ac
 +++ b/configure.ac
-@@ -210,7 +210,9 @@ AS_IF([test "x$with_crypto" != "xno"],
+@@ -210,7 +210,7 @@ AS_IF([test "x$with_crypto" != "xno"],
        AS_IF([$PKG_CONFIG --atleast-version=2.0.3 libcryptsetup],
              [AC_DEFINE([LIBCRYPTSETUP_2])], [])
        AS_IF([$PKG_CONFIG --atleast-version=2.3.0 libcryptsetup],
 -            [AC_DEFINE([LIBCRYPTSETUP_BITLK])], [])
 +            [AC_DEFINE([LIBCRYPTSETUP_23])], [])
-+      AS_IF([$PKG_CONFIG --atleast-version=2.4.0 libcryptsetup],
-+            [AC_DEFINE([LIBCRYPTSETUP_24])], [])
+       AS_IF([$PKG_CONFIG --atleast-version=2.4.0 libcryptsetup],
+             [AC_DEFINE([LIBCRYPTSETUP_24])], [])
        AS_IF([test "x$with_escrow" != "xno"],
-             [LIBBLOCKDEV_PKG_CHECK_MODULES([NSS], [nss >= 3.18.0])
-              LIBBLOCKDEV_CHECK_HEADER([volume_key/libvolume_key.h], [$GLIB_CFLAGS $NSS_CFLAGS], [libvolume_key.h not available])],
 diff --git a/src/lib/plugin_apis/crypto.api b/src/lib/plugin_apis/crypto.api
-index ef0217f..40e32c8 100644
+index ef0217fe..40e32c89 100644
 --- a/src/lib/plugin_apis/crypto.api
 +++ b/src/lib/plugin_apis/crypto.api
 @@ -1,5 +1,6 @@
@@ -211,7 +209,7 @@ index ef0217f..40e32c8 100644
   * bd_crypto_device_seems_encrypted:
   * @device: the queried device
 diff --git a/src/plugins/crypto.c b/src/plugins/crypto.c
-index 4fad9a8..b1b0700 100644
+index 51908140..8549cf23 100644
 --- a/src/plugins/crypto.c
 +++ b/src/plugins/crypto.c
 @@ -50,6 +50,18 @@
@@ -505,7 +503,7 @@ index 4fad9a8..b1b0700 100644
  /**
   * bd_crypto_device_seems_encrypted:
   * @device: the queried device
-@@ -2472,7 +2723,7 @@ gboolean bd_crypto_escrow_device (const gchar *device, const gchar *passphrase,
+@@ -2471,7 +2722,7 @@ gboolean bd_crypto_escrow_device (const gchar *device, const gchar *passphrase,
   *
   * Tech category: %BD_CRYPTO_TECH_BITLK-%BD_CRYPTO_TECH_MODE_OPEN_CLOSE
   */
@@ -514,7 +512,7 @@ index 4fad9a8..b1b0700 100644
  gboolean bd_crypto_bitlk_open (const gchar *device UNUSED, const gchar *name UNUSED, const guint8* pass_data UNUSED, gsize data_len UNUSED, gboolean read_only UNUSED, GError **error) {
      /* this will return FALSE and set error, because BITLK technology is not available */
      return bd_crypto_is_tech_avail (BD_CRYPTO_TECH_BITLK, BD_CRYPTO_TECH_MODE_OPEN_CLOSE, error);
-@@ -2542,7 +2793,7 @@ gboolean bd_crypto_bitlk_open (const gchar *device, const gchar *name, const gui
+@@ -2541,7 +2792,7 @@ gboolean bd_crypto_bitlk_open (const gchar *device, const gchar *name, const gui
   *
   * Tech category: %BD_CRYPTO_TECH_BITLK-%BD_CRYPTO_TECH_MODE_OPEN_CLOSE
   */
@@ -524,10 +522,10 @@ index 4fad9a8..b1b0700 100644
      /* this will return FALSE and set error, because BITLK technology is not available */
      return bd_crypto_is_tech_avail (BD_CRYPTO_TECH_BITLK, BD_CRYPTO_TECH_MODE_OPEN_CLOSE, error);
 diff --git a/src/plugins/crypto.h b/src/plugins/crypto.h
-index a38724d..166e558 100644
+index 1c8f47ea..6c1d40dd 100644
 --- a/src/plugins/crypto.h
 +++ b/src/plugins/crypto.h
-@@ -116,6 +116,43 @@ void bd_crypto_luks_extra_free (BDCryptoLUKSExtra *extra);
+@@ -122,6 +122,43 @@ void bd_crypto_luks_extra_free (BDCryptoLUKSExtra *extra);
  BDCryptoLUKSExtra* bd_crypto_luks_extra_copy (BDCryptoLUKSExtra *extra);
  BDCryptoLUKSExtra* bd_crypto_luks_extra_new (guint64 data_alignment, const gchar *data_device, const gchar *integrity, guint64 sector_size, const gchar *label, const gchar *subsystem, BDCryptoLUKSPBKDF *pbkdf);
  
@@ -571,7 +569,7 @@ index a38724d..166e558 100644
  /**
   * BDCryptoLUKSInfo:
   * @version: LUKS version
-@@ -209,6 +246,10 @@ gboolean bd_crypto_luks_header_restore (const gchar *device, const gchar *backup
+@@ -215,6 +252,10 @@ gboolean bd_crypto_luks_header_restore (const gchar *device, const gchar *backup
  BDCryptoLUKSInfo* bd_crypto_luks_info (const gchar *luks_device, GError **error);
  BDCryptoIntegrityInfo* bd_crypto_integrity_info (const gchar *device, GError **error);
  
@@ -583,7 +581,7 @@ index a38724d..166e558 100644
  gboolean bd_crypto_tc_open (const gchar *device, const gchar *name, const guint8* pass_data, gsize data_len, gboolean read_only, GError **error);
  gboolean bd_crypto_tc_open_full (const gchar *device, const gchar *name, const guint8* pass_data, gsize data_len, const gchar **keyfiles, gboolean hidden, gboolean system, gboolean veracrypt, guint32 veracrypt_pim, gboolean read_only, GError **error);
 diff --git a/src/python/gi/overrides/BlockDev.py b/src/python/gi/overrides/BlockDev.py
-index 715a262..71bcd31 100644
+index 8574ab04..8bd03cf8 100644
 --- a/src/python/gi/overrides/BlockDev.py
 +++ b/src/python/gi/overrides/BlockDev.py
 @@ -276,6 +276,30 @@ def crypto_bitlk_open(device, name, passphrase, read_only=False):
@@ -618,7 +616,7 @@ index 715a262..71bcd31 100644
  @override(BlockDev.dm_create_linear)
  def dm_create_linear(map_name, device, length, uuid=None):
 diff --git a/tests/crypto_test.py b/tests/crypto_test.py
-index 0aecc03..1c6832e 100644
+index 5e02c00d..a8fc8579 100644
 --- a/tests/crypto_test.py
 +++ b/tests/crypto_test.py
 @@ -2,6 +2,7 @@ import unittest
@@ -629,7 +627,7 @@ index 0aecc03..1c6832e 100644
  import shutil
  import subprocess
  import six
-@@ -42,6 +43,8 @@ class CryptoTestCase(unittest.TestCase):
+@@ -34,6 +35,8 @@ class CryptoTestCase(unittest.TestCase):
  
      requested_plugins = BlockDev.plugin_specs_from_names(("crypto", "loop"))
  
@@ -638,7 +636,7 @@ index 0aecc03..1c6832e 100644
      @classmethod
      def setUpClass(cls):
          unittest.TestCase.setUpClass()
-@@ -72,7 +75,7 @@ class CryptoTestCase(unittest.TestCase):
+@@ -64,7 +67,7 @@ class CryptoTestCase(unittest.TestCase):
  
      def _clean_up(self):
          try:
@@ -647,17 +645,16 @@ index 0aecc03..1c6832e 100644
          except:
              pass
  
-@@ -964,7 +967,8 @@ class CryptoTestInfo(CryptoTestCase):
-         succ = BlockDev.crypto_luks_close("libblockdevTestLUKS")
+@@ -1029,7 +1032,7 @@ class CryptoTestLuksSectorSize(CryptoTestCase):
          self.assertTrue(succ)
  
+ 
 -class CryptoTestIntegrity(CryptoTestCase):
-+
 +class CryptoTestLUKS2Integrity(CryptoTestCase):
      @tag_test(TestTags.SLOW)
      @unittest.skipUnless(HAVE_LUKS2, "LUKS 2 not supported")
      def test_luks2_integrity(self):
-@@ -1151,3 +1155,92 @@ class CryptoTestBitlk(CryptoTestCase):
+@@ -1216,3 +1219,92 @@ class CryptoTestBitlk(CryptoTestCase):
          succ = BlockDev.crypto_bitlk_close("libblockdevTestBitlk")
          self.assertTrue(succ)
          self.assertFalse(os.path.exists("/dev/mapper/libblockdevTestBitlk"))
@@ -751,10 +748,10 @@ index 0aecc03..1c6832e 100644
 +        self.assertTrue(succ)
 +        self.assertFalse(os.path.exists("/dev/mapper/%s" % self._dm_name))
 -- 
-2.31.1
+2.37.3
 
 
-From 4dcb7a42a2cb33f7a63021d72889c9a9688adfd3 Mon Sep 17 00:00:00 2001
+From ad4ac36520ec96af2a7b043189bbdf18cc3cffb9 Mon Sep 17 00:00:00 2001
 From: Vojtech Trefny <vtrefny@redhat.com>
 Date: Thu, 30 Sep 2021 16:01:40 +0200
 Subject: [PATCH 2/3] Create smaller test images for integrity tests
@@ -767,10 +764,10 @@ can be smaller than 1 GiB.
  1 file changed, 4 insertions(+), 2 deletions(-)
 
 diff --git a/tests/crypto_test.py b/tests/crypto_test.py
-index 1c6832e..b7ec251 100644
+index a8fc8579..9758bf81 100644
 --- a/tests/crypto_test.py
 +++ b/tests/crypto_test.py
-@@ -44,6 +44,7 @@ class CryptoTestCase(unittest.TestCase):
+@@ -36,6 +36,7 @@ class CryptoTestCase(unittest.TestCase):
      requested_plugins = BlockDev.plugin_specs_from_names(("crypto", "loop"))
  
      _dm_name = "libblockdevTestLUKS"
@@ -778,7 +775,7 @@ index 1c6832e..b7ec251 100644
  
      @classmethod
      def setUpClass(cls):
-@@ -57,8 +58,8 @@ class CryptoTestCase(unittest.TestCase):
+@@ -49,8 +50,8 @@ class CryptoTestCase(unittest.TestCase):
  
      def setUp(self):
          self.addCleanup(self._clean_up)
@@ -789,7 +786,7 @@ index 1c6832e..b7ec251 100644
          try:
              self.loop_dev = create_lio_device(self.dev_file)
          except RuntimeError as e:
-@@ -1160,6 +1161,7 @@ class CryptoTestBitlk(CryptoTestCase):
+@@ -1224,6 +1225,7 @@ class CryptoTestBitlk(CryptoTestCase):
  class CryptoTestIntegrity(CryptoTestCase):
  
      _dm_name = "libblockdevTestIntegrity"
@@ -798,10 +795,10 @@ index 1c6832e..b7ec251 100644
      @unittest.skipUnless(HAVE_LUKS2, "Integrity not supported")
      def test_integrity(self):
 -- 
-2.31.1
+2.37.3
 
 
-From 3b82f9085c0df2e58b673716cdefd747495738e2 Mon Sep 17 00:00:00 2001
+From 048a803be5186b30c0f0a7e67020486990ba6b81 Mon Sep 17 00:00:00 2001
 From: Vojtech Trefny <vtrefny@redhat.com>
 Date: Wed, 20 Oct 2021 10:27:41 +0200
 Subject: [PATCH 3/3] crypto: Do not use libcryptsetup flags directly in
@@ -817,7 +814,7 @@ avoid including libcryptsetup.h in our header and API files.
  4 files changed, 59 insertions(+), 22 deletions(-)
 
 diff --git a/src/lib/plugin_apis/crypto.api b/src/lib/plugin_apis/crypto.api
-index 40e32c8..cf87979 100644
+index 40e32c89..cf87979d 100644
 --- a/src/lib/plugin_apis/crypto.api
 +++ b/src/lib/plugin_apis/crypto.api
 @@ -1,6 +1,5 @@
@@ -851,7 +848,7 @@ index 40e32c8..cf87979 100644
  
  #define BD_CRYPTO_TYPE_LUKS_INFO (bd_crypto_luks_info_get_type ())
 diff --git a/src/plugins/crypto.c b/src/plugins/crypto.c
-index b1b0700..8a4d64a 100644
+index 8549cf23..35c38410 100644
 --- a/src/plugins/crypto.c
 +++ b/src/plugins/crypto.c
 @@ -2223,6 +2223,7 @@ gboolean bd_crypto_integrity_open (const gchar *device, const gchar *name, const
@@ -910,10 +907,10 @@ index b1b0700..8a4d64a 100644
          g_set_error (error, BD_CRYPTO_ERROR, BD_CRYPTO_ERROR_DEVICE,
                       "Failed to activate device: %s", strerror_l (-ret, c_locale));
 diff --git a/src/plugins/crypto.h b/src/plugins/crypto.h
-index 166e558..b5f133c 100644
+index 6c1d40dd..536accf9 100644
 --- a/src/plugins/crypto.h
 +++ b/src/plugins/crypto.h
-@@ -141,16 +141,12 @@ BDCryptoIntegrityExtra* bd_crypto_integrity_extra_copy (BDCryptoIntegrityExtra *
+@@ -147,16 +147,12 @@ BDCryptoIntegrityExtra* bd_crypto_integrity_extra_copy (BDCryptoIntegrityExtra *
  BDCryptoIntegrityExtra* bd_crypto_integrity_extra_new (guint64 sector_size, guint64 journal_size, guint journal_watermark, guint journal_commit_time, guint64 interleave_sectors, guint64 tag_size, guint64 buffer_sectors);
  
  typedef enum {
@@ -937,10 +934,10 @@ index 166e558..b5f133c 100644
  
  /**
 diff --git a/tests/crypto_test.py b/tests/crypto_test.py
-index b7ec251..673d8b8 100644
+index 9758bf81..94b89131 100644
 --- a/tests/crypto_test.py
 +++ b/tests/crypto_test.py
-@@ -1215,6 +1215,20 @@ class CryptoTestIntegrity(CryptoTestCase):
+@@ -1279,6 +1279,20 @@ class CryptoTestIntegrity(CryptoTestCase):
          self.assertTrue(succ)
          self.assertFalse(os.path.exists("/dev/mapper/%s" % self._dm_name))
  
@@ -962,5 +959,5 @@ index b7ec251..673d8b8 100644
      @unittest.skipUnless(HAVE_LUKS2, "Integrity not supported")
      def test_integrity_wipe(self):
 -- 
-2.31.1
+2.37.3
 
