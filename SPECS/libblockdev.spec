@@ -124,22 +124,15 @@
 %define configure_opts %{?python2_copts} %{?python3_copts} %{?bcache_copts} %{?lvm_dbus_copts} %{?btrfs_copts} %{?crypto_copts} %{?dm_copts} %{?loop_copts} %{?lvm_copts} %{?lvm_dbus_copts} %{?mdraid_copts} %{?mpath_copts} %{?swap_copts} %{?kbd_copts} %{?part_copts} %{?fs_copts} %{?nvdimm_copts} %{?vdo_copts} %{?tools_copts} %{?gi_copts}
 
 Name:        libblockdev
-Version:     2.24
-Release:     11%{?dist}
+Version:     2.28
+Release:     2%{?dist}
 Summary:     A library for low-level manipulation with block devices
 License:     LGPLv2+
 URL:         https://github.com/storaged-project/libblockdev
 Source0:     https://github.com/storaged-project/libblockdev/releases/download/%{version}-%{release}/%{name}-%{version}.tar.gz
-Patch0:      0001-exec-Fix-setting-locale-for-util-calls.patch
-Patch1:      0002-exec-polling-fixes.patch
-Patch2:      0003-LVM-thin-metadata-calculation-fix.patch
-Patch3:      0004-Fix-default-key-size-for-non-XTS-ciphers.patch
-Patch4:      0005-Add-workarounds-for-some-LVM-test-issues.patch
-Patch5:      0006-Fix-vdo-stats-calculation.patch
-Patch6:      0007-ddf-mdadm-uuid-parse-fix.patch
-Patch7:      0008-mdraid-Fix-copy-paste-error-when-checking-return-val.patch
-Patch8:      0009-mdraid-Fix-use-after-free.patch
+Patch0:      0001-crypto-Fix-GError-overwrite-from-libvolume_key.patch
 
+BuildRequires: make
 BuildRequires: glib2-devel
 %if %{with_gi}
 BuildRequires: gobject-introspection-devel
@@ -182,6 +175,7 @@ no information about VGs when creating an LV).
 Summary:     Development files for libblockdev
 Requires: %{name}%{?_isa} = %{version}-%{release}
 Requires: glib2-devel
+Requires: %{name}-utils-devel%{?_isa} = %{version}-%{release}
 
 %description devel
 This package contains header files and pkg-config files needed for development
@@ -259,6 +253,7 @@ with the libblockdev-btrfs plugin/library.
 
 %if %{with_crypto}
 %package crypto
+Requires: %{name}-utils%{?_isa} = %{version}-%{release}
 BuildRequires: cryptsetup-devel
 BuildRequires: libblkid-devel
 
@@ -268,7 +263,6 @@ BuildRequires: nss-devel
 %endif
 
 Summary:     The crypto plugin for the libblockdev library
-Requires: %{name}-utils%{?_isa} = %{version}-%{release}
 
 %description crypto
 The libblockdev library plugin (and in the same time a standalone library)
@@ -400,8 +394,6 @@ BuildRequires: device-mapper-devel
 Summary:     The LVM plugin for the libblockdev library
 Requires: %{name}-utils%{?_isa} = %{version}-%{release}
 Requires: lvm2
-# for thin_metadata_size
-Requires: device-mapper-persistent-data
 
 %description lvm
 The libblockdev library plugin (and in the same time a standalone library)
@@ -424,8 +416,6 @@ BuildRequires: device-mapper-devel
 Summary:     The LVM plugin for the libblockdev library
 Requires: %{name}-utils%{?_isa} = %{version}-%{release}
 Requires: lvm2-dbusd >= 2.02.156
-# for thin_metadata_size
-Requires: device-mapper-persistent-data
 
 %description lvm-dbus
 The libblockdev library plugin (and in the same time a standalone library)
@@ -595,8 +585,8 @@ with the libblockdev-vdo plugin/library.
 %if %{with_tools}
 %package tools
 Summary:    Various nice tools based on libblockdev
-Requires:   %{name}
-Requires:   %{name}-lvm
+Requires:   %{name} = %{version}-%{release}
+Requires:   %{name}-lvm = %{version}-%{release}
 BuildRequires: libbytesize-devel
 %if %{with_lvm_dbus} == 1
 Recommends: %{name}-lvm-dbus
@@ -695,14 +685,6 @@ A meta-package that pulls all the libblockdev plugins as dependencies.
 %prep
 %setup -q -n %{name}-%{version}
 %patch0 -p1
-%patch1 -p1
-%patch2 -p1
-%patch3 -p1
-%patch4 -p1
-%patch5 -p1
-%patch6 -p1
-%patch7 -p1
-%patch8 -p1
 
 %build
 autoreconf -ivf
@@ -1006,6 +988,14 @@ find %{buildroot} -type f -name "*.la" | xargs %{__rm}
 %files plugins-all
 
 %changelog
+* Wed Nov 30 2022 Vojtech Trefny <vtrefny@redhat.com> - 2.28-2
+- Fix double free in write_escrow_data_file
+  Resolves: rhbz#2142660
+
+* Wed Sep 14 2022 Vojtech Trefny <vtrefny@redhat.com> - 2.28-1
+- Rebase to the latest upstream release 2.28
+  Resolves: rhbz#2123347
+
 * Mon Aug 08 2022 Vojtech Trefny <vtrefny@redhat.com> - 2.24-11
 - mdraid: Fix use after free
   Related: rhbz#2078815
