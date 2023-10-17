@@ -129,7 +129,7 @@
 
 Name:        libblockdev
 Version:     2.28
-Release:     7%{?dist}
+Release:     8%{?dist}
 Summary:     A library for low-level manipulation with block devices
 License:     LGPLv2+
 URL:         https://github.com/storaged-project/libblockdev
@@ -144,6 +144,7 @@ Patch6:      0006-Allow-resizing-of-inactive-LVs-with-latest-LVM.patch
 Patch7:      0007-tests-Fix-test_swapon_pagesize-on-systems-with-64k-p.patch
 Patch8:      0008-part-Fix-segfault-when-adding-a-partition-too-big-fo.patch
 Patch9:      0009-Fix-issues-in-tests-when-running-in-FIPS-mode.patch
+Patch10:     0010-lvm-Add-a-function-to-activate-LVs-in-shared-mode.patch
 
 BuildRequires: make
 BuildRequires: glib2-devel
@@ -734,6 +735,7 @@ A meta-package that pulls all the libblockdev plugins as dependencies.
 %patch7 -p1
 %patch8 -p1
 %patch9 -p1
+%patch10 -p1
 
 %build
 autoreconf -ivf
@@ -1052,6 +1054,10 @@ find %{buildroot} -type f -name "*.la" | xargs %{__rm}
 %files plugins-all
 
 %changelog
+* Tue Oct 17 2023 Vojtech Trefny <vtrefny@redhat.com> - 2.28-8
+- lvm: Add a function to activate LVs in shared mode
+  Resolves: RHEL-14018
+
 * Wed May 24 2023 Vojtech Trefny <vtrefny@redhat.com> - 2.28-7
 - Fix issues in tests when running in FIPS mode
   Resolves: rhbz#2188749
